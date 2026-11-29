@@ -118,7 +118,7 @@ python generate_webp.py
 
 - Ubuntu 22.04/24.04，x86_64
 - Python 3.12、Git、curl
-- Runner 运行账号可访问项目工作目录，并能无交互执行本工作流中的 apt 安装命令（或提前安装对应系统依赖并移除安装步骤）
+- 管理员提前安装 Chrome 系统库和中文字体；Runner 使用独立无 sudo 权限的账号，不在工作流中执行 apt。
 - Runner 账号需要对仓库有 Contents: Read and write 权限（使用仓库自动提供的 GITHUB_TOKEN 即可）
 - 服务器需要能访问新闻 API、Edge TTS/VITS、GitHub 和 Cloudflare API（如启用缓存清理）
 
@@ -134,7 +134,7 @@ python generate_webp.py
 
 在仓库 Actions 页面手动运行 Daily 60s Build。确认日志中的 runner 是你的服务器，并检查任务是否完成；成功后检查 `data-date.txt`、`60s.mp3`、`60s.webp` 和 GitHub 提交记录。
 
-如果服务器 Runner 账号没有免密 sudo，请先由管理员预装工作流所需的系统依赖，或为该专用账号配置严格限定的 apt 权限。不要直接给 Runner 账号开放不必要的 root 权限。
+管理员预装依赖：`sudo apt-get install -y git curl unzip libegl1 libopengl0 libgbm1 libnss3 libatk-bridge2.0-0 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 fonts-noto-cjk`。公开仓库的自托管 Runner 仍有风险，推荐独立隔离虚拟机，不与生产业务共享账号、密钥或网络权限。不要批准不可信外部 PR 工作流。
 
 ### 执行与推送逻辑
 
@@ -142,3 +142,5 @@ python generate_webp.py
 - 北京时间 21:00 执行一次最终验收。
 - 生成成功后由 Runner 在服务器本地提交，并通过工作流的 `GITHUB_TOKEN` 推送到 `main`。
 - 保留手动触发入口；不再使用 GitHub 托管的 `ubuntu-latest` 运行构建。
+
+工作流仅允许原仓库 main 分支执行；构建仅授予 contents: write，验收仅授予 contents: read。此条件不是针对恶意 fork 工作流的安全边界。
