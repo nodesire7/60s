@@ -19,6 +19,7 @@ concurrency:
 jobs:
   build-and-deploy:
     # 在自己的 Ubuntu 服务器执行，而不是 GitHub 托管的 ubuntu-latest
+    if: github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: [self-hosted, linux, x64]
     timeout-minutes: 40
 
@@ -50,12 +51,6 @@ jobs:
           python-version: '3.12'
           cache: 'pip'
 
-      - name: Install system dependencies (Chrome headless + Chinese fonts)
-        if: steps.date_check.outputs.skip != 'true'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libegl1 libopengl0 libgbm1 libnss3 libatk-bridge2.0-0 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 fonts-noto-cjk
-          
       - name: Install Python dependencies
         if: steps.date_check.outputs.skip != 'true'
         run: |
