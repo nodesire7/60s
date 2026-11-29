@@ -20,7 +20,7 @@ jobs:
   build-and-deploy:
     # 在自己的 Ubuntu 服务器执行，而不是 GitHub 托管的 ubuntu-latest
     if: github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
-    runs-on: [self-hosted, linux, x64]
+    runs-on: [self-hosted, linux, x64, 60s-docker]
     timeout-minutes: 40
 
     steps:
