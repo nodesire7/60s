@@ -108,3 +108,37 @@ python generate_webp.py
 ## 许可
 
 文本由AI生成，仅供参考。代码开源。
+
+
+## 使用自己的 Ubuntu 服务器运行 GitHub Actions
+
+本项目的定时构建和每日验收已改为使用 GitHub Self-hosted Runner。GitHub 仍负责 cron 触发、日志和失败通知，实际任务在绑定到仓库的 Ubuntu 服务器上执行。
+
+### 服务器要求
+
+- Ubuntu 22.04/24.04，x86_64
+- Python 3.12、Git、curl
+- Runner 运行账号可访问项目工作目录，并能无交互执行本工作流中的 apt 安装命令（或提前安装对应系统依赖并移除安装步骤）
+- Runner 账号需要对仓库有 Contents: Read and write 权限（使用仓库自动提供的 GITHUB_TOKEN 即可）
+- 服务器需要能访问新闻 API、Edge TTS/VITS、GitHub 和 Cloudflare API（如启用缓存清理）
+
+### 配置 Runner
+
+1. 打开 GitHub 仓库 Settings → Actions → Runners → New self-hosted runner。
+2. 选择 Linux / x64，按 GitHub 页面给出的最新命令在服务器上下载、配置 Runner。
+3. 配置时选择当前仓库 `nodesire7/60s`，Runner labels 保留 `self-hosted`、`linux`、`x64`。
+4. 按 GitHub 页面说明将 Runner 安装为 systemd 服务并启动，确认 Settings → Actions → Runners 显示 Idle / Online。
+5. 不要把 Runner 注册令牌写进仓库或提交到代码；令牌是短时有效的，必须从 GitHub 设置页面现场获取。
+
+### 首次运行与验证
+
+在仓库 Actions 页面手动运行 Daily 60s Build。确认日志中的 runner 是你的服务器，并检查任务是否完成；成功后检查 `data-date.txt`、`60s.mp3`、`60s.webp` 和 GitHub 提交记录。
+
+如果服务器 Runner 账号没有免密 sudo，请先由管理员预装工作流所需的系统依赖，或为该专用账号配置严格限定的 apt 权限。不要直接给 Runner 账号开放不必要的 root 权限。
+
+### 执行与推送逻辑
+
+- 每 20 分钟轮询北京时间 06:00–12:40；当天数据生成后自动跳过后续轮询。
+- 北京时间 21:00 执行一次最终验收。
+- 生成成功后由 Runner 在服务器本地提交，并通过工作流的 `GITHUB_TOKEN` 推送到 `main`。
+- 保留手动触发入口；不再使用 GitHub 托管的 `ubuntu-latest` 运行构建。
