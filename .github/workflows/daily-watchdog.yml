@@ -1,7 +1,5 @@
 name: Daily 60s Watchdog
 
-# 轮询本身不报警（避免每 20 分钟一个红叉），这里每天只做一次"最终验收"：
-# 当天数据如果一整天都没生成，就让这次任务失败，触发 GitHub 的失败通知。
 on:
   schedule:
     # 北京时间 21:00
@@ -13,7 +11,7 @@ permissions:
 
 jobs:
   check-today:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 5
 
     steps:
@@ -21,6 +19,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+          clean: true
 
       - name: Check today's data
         run: |
