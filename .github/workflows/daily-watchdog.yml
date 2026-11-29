@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   check-today:
-    runs-on: [self-hosted, linux, x64]
+    if: github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, 60s-docker]
     timeout-minutes: 5
 
     steps:
@@ -20,6 +21,7 @@ jobs:
         with:
           fetch-depth: 1
           clean: true
+          persist-credentials: false
 
       - name: Check today's data
         run: |
