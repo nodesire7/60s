@@ -35,23 +35,11 @@ jobs:
       - id: freshness
         name: Check whether public files already match
         run: |
-          python3 - <<'PY'
-          import hashlib,json,urllib.request,os
-          from pathlib import Path
-          try:
-              m=json.loads(Path("build-manifest.json").read_text())
-              files=dict(m["files"])
-              for p in ("build-manifest.json","data-date.txt"):
-                  files[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()
-              for p,h in files.items():
-                  with urllib.request.urlopen("https://60s.gbtgame.me/"+p+"?verify="+h,timeout=5) as r:
-                      assert hashlib.sha256(r.read()).hexdigest()==h
-              current=True
-          except Exception:
-              current=False
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-              f.write("current="+str(current).lower()+"\n")
-          PY
+          if python3 verify_release.py --attempts 1; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Validate and package static site
         if: steps.freshness.outputs.current != 'true' || github.event_name == 'workflow_dispatch'
         run: |
@@ -105,26 +93,7 @@ jobs:
             echo "::notice::Cloudflare secrets not configured; skipping purge"
             exit 0
           fi
+          set -o pipefail
           curl --fail-with-body -sS --max-time 20 -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/purge_cache" -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data '{"files":["https://60s.gbtgame.me/","https://60s.gbtgame.me/index.html","https://60s.gbtgame.me/60s.html","https://60s.gbtgame.me/60s.mp3","https://60s.gbtgame.me/60s.webp","https://60s.gbtgame.me/zhihu_daily_news.xml","https://60s.gbtgame.me/build-manifest.json","https://60s.gbtgame.me/data-date.txt"]}' | python3 -c 'import json,sys; assert json.load(sys.stdin)["success"]'
       - name: Verify every public artifact
-        run: |
-          python3 - <<'PY'
-          import hashlib,json,urllib.request,time
-          from pathlib import Path
-          m=json.loads(Path("build-manifest.json").read_text())
-          files=dict(m["files"])
-          for p in ("build-manifest.json","data-date.txt"):
-              files[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()
-          failed=[]
-          for p,h in files.items():
-              try:
-                  req=urllib.request.Request("https://60s.gbtgame.me/"+p+"?verify="+str(time.time_ns()),headers={"Accept-Encoding":"identity","Cache-Control":"no-cache"})
-                  with urllib.request.urlopen(req,timeout=15) as r:
-                      assert hashlib.sha256(r.read()).hexdigest()==h
-                  print("PASS",p)
-              except Exception as e:
-                  failed.append(p)
-                  print("FAIL",p,str(e))
-          if failed:
-              raise SystemExit("Public mismatch: "+", ".join(failed))
-          PY
+        run: python3 verify_release.py --attempts 3
