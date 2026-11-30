@@ -63,11 +63,14 @@ jobs:
           KEY=$( { python -VV; sha256sum requirements.txt; } | sha256sum | cut -d' ' -f1)
           VENV="$RUNNER_TOOL_CACHE/60s-venv/$KEY"
           if [ ! -f "$VENV/.ready" ] || ! "$VENV/bin/python" -m pip check; then
+            echo "Python venv cache MISS"
             rm -rf "$VENV"
             python -m venv "$VENV"
             "$VENV/bin/python" -m pip install -r requirements.txt
             "$VENV/bin/python" -m pip check
             touch "$VENV/.ready"
+          else
+            echo "Python venv cache HIT"
           fi
           touch "$VENV/.ready"
           find "$RUNNER_TOOL_CACHE/60s-venv" -mindepth 2 -maxdepth 2 -type f -name .ready -mtime +30 -print0 | while IFS= read -r -d '' marker; do
@@ -85,6 +88,18 @@ jobs:
         with:
           chrome-version: stable
           install-chromedriver: true
+          install-dependencies: false
+          no-sudo: true
+
+      - name: Report browser cache and versions
+        if: steps.date_check.outputs.skip != 'true'
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          CHROMEDRIVER_PATH: ${{ steps.chrome.outputs.chromedriver-path }}
+        run: |
+          "$CHROME_PATH" --version
+          "$CHROMEDRIVER_PATH" --version
+          du -sh "$RUNNER_TOOL_CACHE"
 
       - name: Run 60s pipeline (RSS + TTS + WebP)
         id: build
