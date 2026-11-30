@@ -19,6 +19,9 @@ jobs:
       contents: read
       pages: write
       id-token: write
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+      deployed: ${{ steps.deploy.outcome }}
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -27,7 +30,30 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+      - id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - id: freshness
+        name: Check whether public files already match
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,urllib.request,os
+          from pathlib import Path
+          try:
+              m=json.loads(Path("build-manifest.json").read_text())
+              files=dict(m["files"])
+              for p in ("build-manifest.json","data-date.txt"):
+                  files[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()
+              for p,h in files.items():
+                  with urllib.request.urlopen("https://60s.gbtgame.me/"+p+"?verify="+h,timeout=5) as r:
+                      assert hashlib.sha256(r.read()).hexdigest()==h
+              current=True
+          except Exception:
+              current=False
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write("current="+str(current).lower()+"\n")
+          PY
       - name: Validate and package static site
+        if: steps.freshness.outputs.current != 'true' || github.event_name == 'workflow_dispatch'
         run: |
           python3 - <<'PY'
           import hashlib,json,shutil,tempfile,os
@@ -48,7 +74,8 @@ jobs:
                   tar.add(p,arcname=p.name)
           shutil.rmtree(root)
           PY
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+      - if: steps.freshness.outputs.current != 'true' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: github-pages
           path: ${{ runner.temp }}/60s-pages.tar
@@ -56,17 +83,20 @@ jobs:
           if-no-files-found: error
           compression-level: 0
       - id: deploy
+        if: steps.freshness.outputs.current != 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
   verify:
     needs: deploy
+    if: github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, x64, 60s-docker]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: main
+          ref: ${{ needs.deploy.outputs.revision }}
           persist-credentials: false
       - name: Purge Cloudflare cache
+        if: needs.deploy.outputs.deployed == 'success'
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ZONE: ${{ secrets.CLOUDFLARE_ZONE_ID }}
