@@ -9,6 +9,7 @@ import http.server
 import socketserver
 import threading
 import io
+import shutil
 from pathlib import Path
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -23,7 +24,7 @@ def start_http_server(port, directory):
     """在后台线程启动 HTTP 服务器"""
     os.chdir(directory)
     handler = http.server.SimpleHTTPRequestHandler
-    httpd = socketserver.TCPServer(("", port), handler)
+    httpd = socketserver.TCPServer(("127.0.0.1", port), handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     return httpd, thread
@@ -62,7 +63,13 @@ def main():
         chrome_options.add_argument(f"--force-device-scale-factor=2.0")
         chrome_options.add_argument(f"--window-size={target_width+16},2000")
 
-        driver_path = ChromeDriverManager().install()
+        browser = os.environ.get("CHROME_PATH")
+        driver_path = os.environ.get("CHROMEDRIVER_PATH")
+        if browser:
+            chrome_options.binary_location = browser
+        if os.environ.get("CI") and not (browser and driver_path):
+            raise RuntimeError("CI requires a matched browser and driver")
+        driver_path = driver_path or ChromeDriverManager().install()
         print(f"ChromeDriver 路径: {driver_path}")
         driver = webdriver.Chrome(service=ChromeService(driver_path), options=chrome_options)
         print("Chrome 浏览器启动成功")
@@ -70,6 +77,10 @@ def main():
         print(f"Chrome 失败: {e}")
 
     # 尝试 Edge（使用 webdriver-manager）
+    if driver is None and os.environ.get('CI'):
+        httpd.shutdown()
+        httpd.server_close()
+        return 1
     if driver is None:
         try:
             print("尝试使用 Edge 浏览器...")
@@ -123,7 +134,8 @@ def main():
 
         # 保存 WebP
         webp_path = os.path.join(BASE_DIR, "60s.webp")
-        screenshot.save(webp_path, format="WEBP", quality=100, method=6, lossless=False)
+        screenshot.save(webp_path + '.tmp', format="WEBP", quality=100, method=6, lossless=False)
+        os.replace(webp_path + ".tmp", webp_path)
         print(f"WebP 已生成: {webp_path} ({os.path.getsize(webp_path)} bytes)")
 
         return 0
