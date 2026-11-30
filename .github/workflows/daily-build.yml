@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  build:
     # 在自己的 Ubuntu 服务器执行，而不是 GitHub 托管的 ubuntu-latest
     if: github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, x64, 60s-docker]
@@ -60,7 +60,16 @@ jobs:
       - name: Install Python dependencies
         if: steps.date_check.outputs.skip != 'true'
         run: |
-          python -m pip install -r requirements.txt
+          KEY=$( { python -VV; sha256sum requirements.txt; } | sha256sum | cut -d' ' -f1)
+          VENV="$RUNNER_TOOL_CACHE/60s-venv/$KEY"
+          if [ ! -f "$VENV/.ready" ] || ! "$VENV/bin/python" -m pip check; then
+            rm -rf "$VENV"
+            python -m venv "$VENV"
+            "$VENV/bin/python" -m pip install -r requirements.txt
+            "$VENV/bin/python" -m pip check
+            touch "$VENV/.ready"
+          fi
+          echo "$VENV/bin" >> "$GITHUB_PATH"
 
       - name: Setup Chrome
         if: steps.date_check.outputs.skip != 'true'
@@ -158,44 +167,3 @@ jobs:
           git push origin HEAD:main
           echo "已推送 $TODAY 的数据"
 
-      - name: Purge Cloudflare cache (optional)
-        if: steps.date_check.outputs.skip != 'true' && steps.build.outputs.exit_code == '0'
-        continue-on-error: true
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ZONE: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-        run: |
-          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ZONE" ]; then
-            echo "未配置 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ZONE_ID，跳过 CDN 缓存清理"
-            exit 0
-          fi
-          DOMAIN=$(cat CNAME 2>/dev/null | tr -d '\r\n ')
-          echo "清理全部每日产物缓存"
-          curl -sS --fail-with-body -X POST \
-            "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/purge_cache" \
-            -H "Authorization: Bearer $CF_TOKEN" \
-            -H "Content-Type: application/json" \
-            --data "{\"files\":[\"https://$DOMAIN/\",\"https://$DOMAIN/index.html\",\"https://$DOMAIN/60s.html\",\"https://$DOMAIN/60s.webp\",\"https://$DOMAIN/60s.mp3\",\"https://$DOMAIN/zhihu_daily_news.xml\",\"https://$DOMAIN/data-date.txt\",\"https://$DOMAIN/build-manifest.json\"]}"
-          echo
-
-      - name: Verify public deployment
-        if: steps.date_check.outputs.skip != 'true' && steps.build.outputs.exit_code == '0'
-        run: |
-          python - <<'PY'
-          import hashlib, json, time, urllib.request
-          from pathlib import Path
-          m = json.loads(Path("build-manifest.json").read_text())
-          for attempt in range(12):
-              try:
-                  for p, h in m["files"].items():
-                      with urllib.request.urlopen("https://60s.gbtgame.me/" + p + "?verify=" + h, timeout=15) as r:
-                          if hashlib.sha256(r.read()).hexdigest() != h:
-                              raise ValueError("Published mismatch: " + p)
-                  print("Public deployment verified")
-                  break
-              except Exception as e:
-                  print("Waiting for deployment:", str(e))
-                  if attempt == 11:
-                      raise
-                  time.sleep(20)
-          PY
