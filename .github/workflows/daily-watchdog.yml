@@ -17,7 +17,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 1
           clean: true
@@ -34,4 +34,16 @@ jobs:
             exit 1
           fi
 
-          echo "今日数据已正常生成，最近一次构建提交见 git log"
+          python3 - <<'PY'
+          import hashlib, json, urllib.request
+          from pathlib import Path
+          m = json.loads(Path("build-manifest.json").read_text())
+          assert m["date"] == Path("data-date.txt").read_text().strip()
+          assert set(m["files"]) == {"60s.mp3","60s.webp","60s.html","index.html","zhihu_daily_news.xml"}
+          for p, h in m["files"].items():
+              assert hashlib.sha256(Path(p).read_bytes()).hexdigest() == h, p
+              with urllib.request.urlopen("https://60s.gbtgame.me/" + p + "?verify=" + h, timeout=20) as r:
+                  assert hashlib.sha256(r.read()).hexdigest() == h, "Published mismatch: " + p
+              print("Verified:", p)
+          PY
+          echo "今日产物与线上内容校验通过"
