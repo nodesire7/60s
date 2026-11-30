@@ -106,7 +106,10 @@ def main():
         page_url = f"http://localhost:{port}/60s.html?webp=1"
         print(f"加载页面: {page_url}")
         driver.get(page_url)
-        time.sleep(3)
+        from selenium.webdriver.support.ui import WebDriverWait
+        WebDriverWait(driver, 15).until(lambda d: d.execute_script(
+            "return document.readyState === 'complete' && (!document.fonts || document.fonts.status === 'loaded') && Array.from(document.images).every(i => i.complete);"
+        ))
 
         # 获取实际内容高度
         true_height = driver.execute_script("return Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);")
@@ -114,7 +117,8 @@ def main():
 
         # 调整窗口大小
         driver.set_window_size(target_width + 16, true_height + 100)
-        time.sleep(1)
+        driver.set_script_timeout(10)
+        driver.execute_async_script("const done=arguments[0]; requestAnimationFrame(()=>requestAnimationFrame(done));")
 
         # 截图
         screenshot_png = driver.get_screenshot_as_png()
@@ -147,6 +151,7 @@ def main():
         if driver:
             driver.quit()
         httpd.shutdown()
+        httpd.server_close()
         print("清理完毕")
 
 if __name__ == "__main__":
