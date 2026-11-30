@@ -170,11 +170,32 @@ jobs:
             exit 0
           fi
           DOMAIN=$(cat CNAME 2>/dev/null | tr -d '\r\n ')
-          echo "等待 GitHub Pages 部署生效（60s）..."
-          sleep 60
+          echo "清理全部每日产物缓存"
           curl -sS --fail-with-body -X POST \
             "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/purge_cache" \
             -H "Authorization: Bearer $CF_TOKEN" \
             -H "Content-Type: application/json" \
-            --data "{\"files\":[\"https://$DOMAIN/\",\"https://$DOMAIN/index.html\",\"https://$DOMAIN/60s.html\",\"https://$DOMAIN/60s.webp\",\"https://$DOMAIN/60s.mp3\",\"https://$DOMAIN/zhihu_daily_news.xml\",\"https://$DOMAIN/data-date.txt\",\"https://$DOMAIN/build-manifest.json\"]}" | head -c 500
+            --data "{\"files\":[\"https://$DOMAIN/\",\"https://$DOMAIN/index.html\",\"https://$DOMAIN/60s.html\",\"https://$DOMAIN/60s.webp\",\"https://$DOMAIN/60s.mp3\",\"https://$DOMAIN/zhihu_daily_news.xml\",\"https://$DOMAIN/data-date.txt\",\"https://$DOMAIN/build-manifest.json\"]}"
           echo
+
+      - name: Verify public deployment
+        if: steps.date_check.outputs.skip != 'true' && steps.build.outputs.exit_code == '0'
+        run: |
+          python - <<'PY'
+          import hashlib, json, time, urllib.request
+          from pathlib import Path
+          m = json.loads(Path("build-manifest.json").read_text())
+          for attempt in range(12):
+              try:
+                  for p, h in m["files"].items():
+                      with urllib.request.urlopen("https://60s.gbtgame.me/" + p + "?verify=" + h, timeout=15) as r:
+                          if hashlib.sha256(r.read()).hexdigest() != h:
+                              raise ValueError("Published mismatch: " + p)
+                  print("Public deployment verified")
+                  break
+              except Exception as e:
+                  print("Waiting for deployment:", str(e))
+                  if attempt == 11:
+                      raise
+                  time.sleep(20)
+          PY
