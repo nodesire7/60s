@@ -205,8 +205,8 @@ jobs:
           echo "已推送 $TODAY 的数据"
 
 
-      - name: Maintain Python cache
-        if: steps.mode.outputs.mode == 'maintenance'
+      - name: Maintain local caches
+        if: steps.mode.outputs.mode == 'maintenance' || steps.mode.outputs.mode == 'watchdog'
         run: |
           root="$RUNNER_TOOL_CACHE/60s-venv"
           if [ -d "$root" ]; then
@@ -214,6 +214,22 @@ jobs:
               rm -rf -- "$(dirname "$marker")"
             done
           fi
+          python3 - <<'PY'
+          import os, re, shutil, time
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TOOL_CACHE"]) / "setup-chrome"
+          for kind in ("chrome", "chromedriver"):
+              base = root / kind
+              if not base.is_dir() or base.is_symlink():
+                  continue
+              for p in base.iterdir():
+                  if p.is_symlink() or not p.is_dir() or not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", p.name):
+                      continue
+                  if time.time() - p.stat().st_mtime < 30 * 86400:
+                      continue
+                  print("Historical browser cache candidate:", p)
+              # Stable channel directories are intentionally preserved.
+          PY
           du -sh "$RUNNER_TOOL_CACHE"
       - name: Report build status
         if: always()
@@ -316,7 +332,9 @@ jobs:
       - name: Verify every public artifact
         run: |
           if [ "${{ needs.build.outputs.mode }}" = watchdog ]; then
+            echo "### Daily health check (Beijing date)" >> "$GITHUB_STEP_SUMMARY"
             python3 verify_release.py --today --attempts 3
           else
             python3 verify_release.py --attempts 3
           fi
+          echo "All seven public artifacts passed SHA256 verification." >> "$GITHUB_STEP_SUMMARY"
