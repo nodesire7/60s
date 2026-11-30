@@ -1,144 +1,139 @@
 # 每天60秒读懂世界
 
-> 每天60秒读懂世界 — AI精选全球最新15条热点新闻，自动生成TTS语音播报与精美分享卡片
+每日热点新闻聚合、中文语音播报、RSS 订阅与 WebP 分享卡片。新闻内容来自上游公开 API，本项目负责获取、整理、生成与发布。
 
-[![Daily Build](https://github.com/nodesire7/60s/actions/workflows/daily-build.yml/badge.svg)](https://github.com/nodesire7/60s/actions/workflows/daily-build.yml)
-[![GitHub Pages](https://img.shields.io/badge/Pages-Online-brightgreen)](https://nodesire7.github.io/60s/)
-[![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+[![60s Pipeline](https://github.com/nodesire7/60s/actions/workflows/60s.yml/badge.svg?branch=main)](https://github.com/nodesire7/60s/actions/workflows/60s.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**[🌐 在线页面](https://nodesire7.github.io/60s/)** | **[🎧 今日音频](https://nodesire7.github.io/60s/60s.mp3)** | **[📊 构建历史](https://github.com/nodesire7/60s/actions)**
+**[在线阅读](https://60s.gbtgame.me/)** · **[语音播报](https://60s.gbtgame.me/60s.mp3)** · **[分享卡片](https://60s.gbtgame.me/60s.webp)** · **[RSS 订阅](https://60s.gbtgame.me/zhihu_daily_news.xml)** · **[运行记录](https://github.com/nodesire7/60s/actions)**
 
-## 功能特性
+## 功能
 
-- **AI精选新闻** — 每日自动抓取最新15条全球热点，含微语金句
-- **TTS语音播报** — edge-tts合成中文语音，可直接播放收听
-- **精美分享卡片** — WebP截图生成，650px宽度适配手机分享
-- **按周配色** — 12种主题颜色每周轮换，视觉不单调
-- **GitHub Pages** — 自动部署静态页面，支持音频播放
-- **定时构建** — 每天 06:00–12:40 每 20 分钟检测，当天已生成则跳过，未生成则继续轮询
+- 每日新闻、微语、日期及主题配色。
+- 中文 TTS 播报（edge-tts，VITS 备用）。
+- Selenium 无头浏览器生成 650px 宽 WebP 分享卡片。
+- 静态 HTML、RSS、音频与图片同步发布。
+- 当日数据与 SHA256 清单校验，避免复用旧新闻。
+- GitHub Pages 部署、Cloudflare 指定 URL 缓存清理、线上完整性验收。
+- 自建 Docker Runner 持久化 Python 虚拟环境、pip、Chrome 与 ChromeDriver 缓存。
 
-## 页面截图
+## 自动化架构
 
-| 日期卡片 | 新闻列表 | 音频播放 |
-|:---:|:---:|:---:|
-| 按周配色 + 农历显示 | 15条精炼新闻 | 一键播放60s.mp3 |
+唯一工作流：[.github/workflows/60s.yml](.github/workflows/60s.yml)。
 
-## 技术栈
-
-| 模块 | 技术 |
-|------|------|
-| 新闻抓取 | Python + Requests + BeautifulSoup |
-| RSS生成 | feedgen |
-| TTS语音 | edge-tts (VITS API备用) |
-| 截图生成 | Selenium + Chrome Headless + Pillow |
-| 前端页面 | HTML5 + CSS3 + Vanilla JS |
-| 自动部署 | GitHub Actions + GitHub Pages |
-| 广告 | Google AdSense Auto Ads |
-
-## 项目结构
-
-```
-├── sixty_seconds_daily.py   # 主编排：API → RSS → TTS → WebP
-├── rss_to_tts.py            # RSS XML → 语音合成
-├── scrapers*.py             # 多种爬虫实现
-├── generate_webp.py         # 独立截图工具
-├── 60s.html / index.html    # 页面模板
-├── .github/workflows/       # CI/CD 定时构建
-├── zhihu_daily_news.xml     # 每日RSS数据
-├── data-date.txt            # 已生成数据的日期（CI 判断是否跳过）
-└── 60s.mp3 / 60s.webp       # 每日输出产物
+```mermaid
+flowchart TD
+    A[build: 日期检查 / 新闻生成 / Git 提交] --> B[deploy: 版本检查 / 打包 / Pages]
+    B --> C[verify: Cloudflare / SHA256 验收]
 ```
 
-## 本地使用
+三个 Job 使用同一并发组，构建提交 SHA 传递给后续 Job。Pages 的写入与 OIDC 权限仅授予部署 Job；构建 Job 使用 GITHUB_TOKEN 提交数据。已匹配的线上版本无需重复部署。
 
-```bash
-pip install -r requirements.txt
+### 调度（北京时间）
 
-# 完整流程
-python sixty_seconds_daily.py
+| 时间 | 行为 |
+|---|---|
+| 06:00–12:40，每20分钟 | 自动检查当日数据，必要时构建及发布 |
+| 21:00 | Watchdog：缓存维护、当日日期与线上完整性检查 |
+| main 分支 push | 自动检查并按需发布 |
 
-# 仅生成TTS
-python rss_to_tts.py --output 60s
+GitHub cron 为 UTC，实际触发可能延迟。上游未发布时等待后续轮询；生成失败则任务失败。Watchdog 会拒绝过期数据。
 
-# 仅生成截图（需要浏览器）
-python generate_webp.py
-```
+### 手动运行
+
+打开 [60s Pipeline](https://github.com/nodesire7/60s/actions/workflows/60s.yml)，选择 Run workflow、main 和 mode。
+
+| mode | 用途 |
+|---|---|
+| auto | 自动检查、按需构建及发布 |
+| force | 强制重新生成当日数据，按需部署 |
+| deploy | 仅重新部署已提交的产物 |
+| purge | 清理指定 Cloudflare URL 并验收 |
+| verify | 仅线上完整性验收 |
+| watchdog | 当日日期检查、缓存维护及线上验收 |
+| maintenance | 本地缓存维护与容量统计 |
 
 ## 数据源
 
-新闻来自开源项目 **[vikiboss/60s](https://github.com/vikiboss/60s)** 的公开 API：
+上游：[vikiboss/60s](https://github.com/vikiboss/60s)。按顺序尝试：
 
-| 顺序 | 接口 |
-|------|------|
-| 1（主） | `https://60s.viki.moe/v2/60s` |
-| 2（备） | `https://60s-api.viki.moe/v2/60s` |
-| 3（备） | `https://60s.afei7.com/v2/60s` |
+1. https://60s.viki.moe/v2/60s
+2. https://60s-api.viki.moe/v2/60s
+3. https://60s.afei7.com/v2/60s
 
-所有接口都拿不到**当天**数据时，流程会返回 `3`（上游尚未发布）或 `1`（数据源故障），
-不会再像以前那样拿仓库里的旧 XML 继续生成，从而避免"页面停更但 CI 显示成功"。
+项目不自行声称采编或核实新闻。主程序退出码：0 成功，3 当日数据尚未取得、等待轮询，1 失败。
 
-## 定时构建
+## 文件结构
 
-上游的更新集中在早上，所以 GitHub Actions 只在**北京时间 06:00–12:40 每 20 分钟**检测一次，其余时间不触发：
+| 文件 | 用途 |
+|---|---|
+| sixty_seconds_daily.py | 主流程：API、RSS、HTML、TTS、WebP |
+| rss_to_tts.py | RSS 转语音 |
+| generate_webp.py | 浏览器截图 |
+| verify_release.py | 本地清单及线上 SHA256 校验 |
+| .github/workflows/60s.yml | 唯一自动化工作流 |
+| requirements.txt | Python 依赖 |
+| 60s.html / index.html | 生成的网页 |
+| 60s.mp3 / 60s.webp | 音频及分享卡片 |
+| zhihu_daily_news.xml | RSS |
+| data-date.txt | 数据日期 |
+| build-manifest.json | 数据日期及五项核心产物 SHA256 |
+| css/、favicon.svg、CNAME、ads.txt | 静态站点资源 |
 
-| 检测结果 | 行为 |
-|------|------|
-| `data-date.txt` 已经是今天 | 直接跳过（约 10 秒），当天不再构建 |
-| 还没有今天的数据 | 抓取 → RSS → TTS → WebP → 提交部署；没拿到就等下一轮继续轮询 |
+## 本地运行
 
-- 上游已发布但抓取失败、或数据源临时不可用 → 退出码 3，跳过等待下一轮，**不会复用旧数据**；
-- 数据已拿到但生成失败（RSS/HTML/TTS/WebP）→ 退出码 1，红叉报警；
-- 每天 21:00 另有值守任务（`daily-watchdog.yml`）：只有一整天都没生成当天数据时才报警一次，避免轮询刷屏。
+推荐 Python 3.12，安装可用的 Chrome/Chromium 与匹配的 ChromeDriver。
 
-> 数据日期记录在 `data-date.txt`，CI 与本地都以它为准，不再靠 `pubDate` 猜测。
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python sixty_seconds_daily.py
+```
 
-### CDN 缓存（重要）
+Windows 激活命令为 `.venv\Scripts\activate`。CI 使用 CHROME_PATH、CHROMEDRIVER_PATH 指定匹配的浏览器与驱动。
 
-站点 `60s.gbtgame.me` 走 Cloudflare 代理，首页 `/` 会被整页缓存。
-实测即使源站（GitHub Pages）已经更新，`https://60s.gbtgame.me/` 仍会返回旧的 HTML（缓存超过 30 分钟仍未刷新），
-这是"页面没更新"的第二个原因。建议二选一：
+```bash
+python rss_to_tts.py --output 60s
+python generate_webp.py
+python verify_release.py --attempts 3
+python verify_release.py --today --attempts 3
+```
 
-1. Cloudflare 后台 → Caching → Cache Rules：对 `60s.gbtgame.me/` 设置 **Bypass cache**（或 Edge TTL 2 分钟）；
-2. 或在仓库 Secrets 里配置 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ZONE_ID`，
-   工作流会在推送后自动 purge 首页缓存（未配置时该步骤自动跳过）。
+验收脚本需要工作流生成的有效 build-manifest.json；单独运行生成工具后，不能假定旧清单仍有效。
 
-验证方法：`curl -sI https://60s.gbtgame.me/ | grep -i cf-cache`，
-或加一个时间戳参数（如 `/?v=123`）绕过缓存，对比两边内容是否一致。
+## 自建 Runner 与部署
+
+生产任务使用 Ubuntu 上的 Linux x64 Docker Self-hosted Runner，必须具有全部标签：`self-hosted`、`linux`、`x64`、`60s-docker`。
+
+- 在仓库 Settings → Actions → Runners 获取短期注册令牌，按 GitHub 指引注册专用 Runner。
+- 容器镜像预装浏览器系统依赖、Git、curl、Python 等基础工具；工作流不执行 sudo 或 apt 安装。
+- 使用非 root 专用账号，不挂载 Docker socket，不开启 privileged；保留持久化工作目录与工具缓存卷。
+- 工具缓存位于 /opt/hostedtoolcache，包含 60s-venv、60s-pip、setup-chrome。
+- Settings → Pages → Source 选择 GitHub Actions，自定义域名为 60s.gbtgame.me。
+- 保证 Runner 能访问上游 API、TTS、GitHub、浏览器下载服务和 Cloudflare API。
+
+不要提交 Runner 注册令牌或 Cloudflare 密钥。公开仓库的自建 Runner 不应执行不受信任的 PR 代码。
+
+### Cloudflare
+
+仓库 Actions Secrets 必须配置：
+
+| Secret | 用途 |
+|---|---|
+| CLOUDFLARE_API_TOKEN | 限定目标 Zone 的 Cache Purge 权限 |
+| CLOUDFLARE_ZONE_ID | gbtgame.me 对应 Zone ID |
+
+成功部署后清理首页、HTML、音频、图片、RSS、清单与日期文件的指定 URL。缺少密钥时，需要清理的任务会失败，而非静默跳过。
+
+对 60s.gbtgame.me 禁用 Rocket Loader 等会改写 HTML 的功能。线上验收采用带 SHA256 与变化 nonce 的 URL、并发请求及最多三次重试；严格比较七个文件的字节哈希。该方式不等于证明所有普通 URL 缓存键均已刷新。
+
+## 性能与维护
+
+2026-11-30 的[完整发布实测](https://github.com/nodesire7/60s/actions/runs/46353235446)：全链路 84 秒，新闻生成脚本 8.632 秒，Python、Chrome、ChromeDriver 缓存均命中，线上七项校验全部通过。耗时随网络与上游变化。
+
+Python 过期虚拟环境按 30 天维护；Chrome 历史数字版本目录目前只扫描报告，不自动删除，stable 缓存保留。maintenance 和 watchdog 新版维护步骤尚待实测。官方 deploy-pages v5.0.1 仍有 DEP0040 上游警告，不影响已验证的部署，不屏蔽警告。
 
 ## 许可
 
-文本由AI生成，仅供参考。代码开源。
-
-
-## 使用自己的 Ubuntu 服务器运行 GitHub Actions
-
-本项目的定时构建和每日验收已改为使用 GitHub Self-hosted Runner。GitHub 仍负责 cron 触发、日志和失败通知，实际任务在绑定到仓库的 Ubuntu 服务器上执行。
-
-### 服务器要求
-
-- Ubuntu 22.04/24.04，x86_64
-- Python 3.12、Git、curl
-- Runner 运行账号可访问项目工作目录，并能无交互执行本工作流中的 apt 安装命令（或提前安装对应系统依赖并移除安装步骤）
-- Runner 账号需要对仓库有 Contents: Read and write 权限（使用仓库自动提供的 GITHUB_TOKEN 即可）
-- 服务器需要能访问新闻 API、Edge TTS/VITS、GitHub 和 Cloudflare API（如启用缓存清理）
-
-### 配置 Runner
-
-1. 打开 GitHub 仓库 Settings → Actions → Runners → New self-hosted runner。
-2. 选择 Linux / x64，按 GitHub 页面给出的最新命令在服务器上下载、配置 Runner。
-3. 配置时选择当前仓库 `nodesire7/60s`，Runner labels 保留 `self-hosted`、`linux`、`x64`。
-4. 按 GitHub 页面说明将 Runner 安装为 systemd 服务并启动，确认 Settings → Actions → Runners 显示 Idle / Online。
-5. 不要把 Runner 注册令牌写进仓库或提交到代码；令牌是短时有效的，必须从 GitHub 设置页面现场获取。
-
-### 首次运行与验证
-
-在仓库 Actions 页面手动运行 Daily 60s Build。确认日志中的 runner 是你的服务器，并检查任务是否完成；成功后检查 `data-date.txt`、`60s.mp3`、`60s.webp` 和 GitHub 提交记录。
-
-如果服务器 Runner 账号没有免密 sudo，请先由管理员预装工作流所需的系统依赖，或为该专用账号配置严格限定的 apt 权限。不要直接给 Runner 账号开放不必要的 root 权限。
-
-### 执行与推送逻辑
-
-- 每 20 分钟轮询北京时间 06:00–12:40；当天数据生成后自动跳过后续轮询。
-- 北京时间 21:00 执行一次最终验收。
-- 生成成功后由 Runner 在服务器本地提交，并通过工作流的 `GITHUB_TOKEN` 推送到 `main`。
-- 保留手动触发入口；不再使用 GitHub 托管的 `ubuntu-latest` 运行构建。
+代码采用 [MIT License](LICENSE)。上游新闻及第三方内容遵循各自权利与许可，仅供参考。
