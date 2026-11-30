@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="favicon.svg" width="80" height="80" alt="60s">
-
-# 每天60秒读懂世界 · 60s Daily News
+<img src=".github/icons/banner-en.svg" width="100%" alt="60s Daily News">
 
 **Daily headlines · Chinese audio · Shareable cards · RSS**
 
@@ -15,10 +13,16 @@
 
 </div>
 
-<table align="center">
-<tr><td align="center" width="33%"><a href="https://60s.gbtgame.me/"><img src=".github/icons/read.svg" width="28" height="28" alt=""><br><strong>Read</strong></a></td><td align="center" width="33%"><a href="https://60s.gbtgame.me/60s.mp3"><img src=".github/icons/audio.svg" width="28" height="28" alt=""><br><strong>Listen</strong></a></td><td align="center" width="33%"><a href="https://60s.gbtgame.me/60s.webp"><img src=".github/icons/image.svg" width="28" height="28" alt=""><br><strong>Share card</strong></a></td></tr>
-<tr><td align="center" width="33%"><a href="https://60s.gbtgame.me/zhihu_daily_news.xml"><img src=".github/icons/rss.svg" width="28" height="28" alt=""><br><strong>Subscribe</strong></a></td><td align="center" width="33%"><a href="https://github.com/nodesire7/60s/actions"><img src=".github/icons/actions.svg" width="28" height="28" alt=""><br><strong>Actions</strong></a></td><td align="center" width="33%"><a href="https://nodesire7.github.io/60s/"><img src=".github/icons/pages.svg" width="28" height="28" alt=""><br><strong>GitHub Pages</strong></a></td></tr>
-</table>
+<p align="center">
+<a href="https://60s.gbtgame.me/"><img src=".github/icons/nav-en-read.svg" width="31%" alt="Read"></a>
+<a href="https://60s.gbtgame.me/60s.mp3"><img src=".github/icons/nav-en-audio.svg" width="31%" alt="Listen"></a>
+<a href="https://60s.gbtgame.me/60s.webp"><img src=".github/icons/nav-en-image.svg" width="31%" alt="Share card"></a>
+</p>
+<p align="center">
+<a href="https://60s.gbtgame.me/zhihu_daily_news.xml"><img src=".github/icons/nav-en-rss.svg" width="31%" alt="RSS"></a>
+<a href="https://github.com/nodesire7/60s/actions"><img src=".github/icons/nav-en-actions.svg" width="31%" alt="Actions"></a>
+<a href="https://nodesire7.github.io/60s/"><img src=".github/icons/nav-en-pages.svg" width="31%" alt="GitHub Pages"></a>
+</p>
 
 <p align="center"><a href="#features">Features</a> · <a href="#pipeline">Pipeline</a> · <a href="#data-sources">Data sources</a> · <a href="#repository-layout">Repository layout</a> · <a href="#local-usage">Local usage</a> · <a href="#self-hosted-runner-and-deployment">Deployment</a> · <a href="#performance-and-maintenance">Maintenance</a> · <a href="#license">License</a></p>
 

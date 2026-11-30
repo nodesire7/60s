@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="favicon.svg" width="80" height="80" alt="60s">
-
-# 每天60秒读懂世界 · 60s Daily News
+<img src=".github/icons/banner-zh.svg" width="100%" alt="每天60秒读懂世界">
 
 **每日热点 · 中文语音 · 一图速览 · RSS 订阅**
 
@@ -16,10 +14,16 @@ Daily headlines · Chinese audio · Shareable cards · RSS
 
 </div>
 
-<table align="center">
-<tr><td align="center" width="33%"><a href="https://60s.gbtgame.me/"><img src=".github/icons/read.svg" width="28" height="28" alt=""><br><strong>在线阅读</strong></a></td><td align="center" width="33%"><a href="https://60s.gbtgame.me/60s.mp3"><img src=".github/icons/audio.svg" width="28" height="28" alt=""><br><strong>语音播报</strong></a></td><td align="center" width="33%"><a href="https://60s.gbtgame.me/60s.webp"><img src=".github/icons/image.svg" width="28" height="28" alt=""><br><strong>分享卡片</strong></a></td></tr>
-<tr><td align="center" width="33%"><a href="https://60s.gbtgame.me/zhihu_daily_news.xml"><img src=".github/icons/rss.svg" width="28" height="28" alt=""><br><strong>RSS 订阅</strong></a></td><td align="center" width="33%"><a href="https://github.com/nodesire7/60s/actions"><img src=".github/icons/actions.svg" width="28" height="28" alt=""><br><strong>运行记录</strong></a></td><td align="center" width="33%"><a href="https://nodesire7.github.io/60s/"><img src=".github/icons/pages.svg" width="28" height="28" alt=""><br><strong>GitHub Pages</strong></a></td></tr>
-</table>
+<p align="center">
+<a href="https://60s.gbtgame.me/"><img src=".github/icons/nav-zh-read.svg" width="31%" alt="在线阅读"></a>
+<a href="https://60s.gbtgame.me/60s.mp3"><img src=".github/icons/nav-zh-audio.svg" width="31%" alt="语音播报"></a>
+<a href="https://60s.gbtgame.me/60s.webp"><img src=".github/icons/nav-zh-image.svg" width="31%" alt="分享卡片"></a>
+</p>
+<p align="center">
+<a href="https://60s.gbtgame.me/zhihu_daily_news.xml"><img src=".github/icons/nav-zh-rss.svg" width="31%" alt="RSS 订阅"></a>
+<a href="https://github.com/nodesire7/60s/actions"><img src=".github/icons/nav-zh-actions.svg" width="31%" alt="运行记录"></a>
+<a href="https://nodesire7.github.io/60s/"><img src=".github/icons/nav-zh-pages.svg" width="31%" alt="GitHub Pages"></a>
+</p>
 
 <p align="center"><a href="#功能">功能</a> · <a href="#自动化架构">自动化架构</a> · <a href="#数据源">数据源</a> · <a href="#文件结构">文件结构</a> · <a href="#本地运行">本地运行</a> · <a href="#自建-runner-与部署">部署</a> · <a href="#性能与维护">维护</a> · <a href="#许可">许可</a></p>
 
