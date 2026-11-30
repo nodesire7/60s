@@ -23,7 +23,7 @@ jobs:
       revision: ${{ steps.revision.outputs.sha }}
       deployed: ${{ steps.deploy.outcome }}
     environment:
-      name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -65,7 +65,7 @@ jobs:
       - if: steps.freshness.outputs.current != 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: github-pages
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/60s-pages.tar
           retention-days: 1
           if-no-files-found: error
