@@ -24,26 +24,4 @@ jobs:
           persist-credentials: false
 
       - name: Check today's data
-        run: |
-          TODAY=$(TZ='Asia/Shanghai' date +'%Y-%m-%d')
-          BUILT=$(cat data-date.txt 2>/dev/null | tr -d '\r\n ' || true)
-          echo "数据日期: ${BUILT:-none} / 今天: $TODAY"
-
-          if [ "$BUILT" != "$TODAY" ]; then
-            echo "::error::今天（$TODAY）的数据一整天都没有生成，请检查数据源 https://60s.viki.moe/v2/60s"
-            exit 1
-          fi
-
-          python3 - <<'PY'
-          import hashlib, json, urllib.request
-          from pathlib import Path
-          m = json.loads(Path("build-manifest.json").read_text())
-          assert m["date"] == Path("data-date.txt").read_text().strip()
-          assert set(m["files"]) == {"60s.mp3","60s.webp","60s.html","index.html","zhihu_daily_news.xml"}
-          for p, h in m["files"].items():
-              assert hashlib.sha256(Path(p).read_bytes()).hexdigest() == h, p
-              with urllib.request.urlopen("https://60s.gbtgame.me/" + p + "?verify=" + h, timeout=20) as r:
-                  assert hashlib.sha256(r.read()).hexdigest() == h, "Published mismatch: " + p
-              print("Verified:", p)
-          PY
-          echo "今日产物与线上内容校验通过"
+        run: python3 verify_release.py --today --attempts 3
