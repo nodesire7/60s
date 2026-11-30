@@ -3,9 +3,12 @@
 每日热点新闻聚合、中文语音播报、RSS 订阅与 WebP 分享卡片。新闻内容来自上游公开 API，本项目负责获取、整理、生成与发布。
 
 [![60s Pipeline](https://github.com/nodesire7/60s/actions/workflows/60s.yml/badge.svg?branch=main)](https://github.com/nodesire7/60s/actions/workflows/60s.yml)
+[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Website-2088FF?logo=github&logoColor=white)](https://nodesire7.github.io/60s/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**[在线阅读](https://60s.gbtgame.me/)** · **[语音播报](https://60s.gbtgame.me/60s.mp3)** · **[分享卡片](https://60s.gbtgame.me/60s.webp)** · **[RSS 订阅](https://60s.gbtgame.me/zhihu_daily_news.xml)** · **[运行记录](https://github.com/nodesire7/60s/actions)**
+<p align="center">
+  <a href="https://60s.gbtgame.me/"><img src=".github/icons/read.svg" width="18" height="18" alt=""> <strong>在线阅读</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/60s.mp3"><img src=".github/icons/audio.svg" width="18" height="18" alt=""> <strong>语音播报</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/60s.webp"><img src=".github/icons/image.svg" width="18" height="18" alt=""> <strong>分享卡片</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/zhihu_daily_news.xml"><img src=".github/icons/rss.svg" width="18" height="18" alt=""> <strong>RSS 订阅</strong></a> &nbsp;·&nbsp; <a href="https://github.com/nodesire7/60s/actions"><img src=".github/icons/actions.svg" width="18" height="18" alt=""> <strong>运行记录</strong></a> &nbsp;·&nbsp; <a href="https://nodesire7.github.io/60s/"><img src=".github/icons/pages.svg" width="18" height="18" alt=""> <strong>GitHub Pages</strong></a>
+</p>
 
 ## 功能
 
