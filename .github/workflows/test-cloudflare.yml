@@ -1,0 +1,33 @@
+name: Test Cloudflare Cache Purge
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/test-cloudflare.yml']
+permissions:
+  contents: read
+concurrency:
+  group: 60s-pages-publish
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, 60s-docker]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Purge Cloudflare cache
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ZONE: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: |
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ZONE" ]; then
+            echo "::error::Cloudflare secrets not configured"
+            exit 1
+          fi
+          set -o pipefail
+          curl --fail-with-body -sS --max-time 20 -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/purge_cache" -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data '{"files":["https://60s.gbtgame.me/","https://60s.gbtgame.me/index.html","https://60s.gbtgame.me/60s.html","https://60s.gbtgame.me/60s.mp3","https://60s.gbtgame.me/60s.webp","https://60s.gbtgame.me/zhihu_daily_news.xml","https://60s.gbtgame.me/build-manifest.json","https://60s.gbtgame.me/data-date.txt"]}' | python3 -c 'import json,sys; assert json.load(sys.stdin)["success"]'
+      - name: Verify public files after purge
+        run: python3 verify_release.py --attempts 3
