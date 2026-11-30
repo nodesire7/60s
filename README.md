@@ -16,9 +16,12 @@ Daily headlines · Chinese audio · Shareable cards · RSS
 
 </div>
 
-<p align="center">
-  <a href="https://60s.gbtgame.me/"><img src=".github/icons/read.svg" width="18" height="18" alt=""> <strong>在线阅读</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/60s.mp3"><img src=".github/icons/audio.svg" width="18" height="18" alt=""> <strong>语音播报</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/60s.webp"><img src=".github/icons/image.svg" width="18" height="18" alt=""> <strong>分享卡片</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/zhihu_daily_news.xml"><img src=".github/icons/rss.svg" width="18" height="18" alt=""> <strong>RSS 订阅</strong></a> &nbsp;·&nbsp; <a href="https://github.com/nodesire7/60s/actions"><img src=".github/icons/actions.svg" width="18" height="18" alt=""> <strong>运行记录</strong></a> &nbsp;·&nbsp; <a href="https://nodesire7.github.io/60s/"><img src=".github/icons/pages.svg" width="18" height="18" alt=""> <strong>GitHub Pages</strong></a>
-</p>
+<table align="center">
+<tr><td align="center" width="33%"><a href="https://60s.gbtgame.me/"><img src=".github/icons/read.svg" width="28" height="28" alt=""><br><strong>在线阅读</strong></a></td><td align="center" width="33%"><a href="https://60s.gbtgame.me/60s.mp3"><img src=".github/icons/audio.svg" width="28" height="28" alt=""><br><strong>语音播报</strong></a></td><td align="center" width="33%"><a href="https://60s.gbtgame.me/60s.webp"><img src=".github/icons/image.svg" width="28" height="28" alt=""><br><strong>分享卡片</strong></a></td></tr>
+<tr><td align="center" width="33%"><a href="https://60s.gbtgame.me/zhihu_daily_news.xml"><img src=".github/icons/rss.svg" width="28" height="28" alt=""><br><strong>RSS 订阅</strong></a></td><td align="center" width="33%"><a href="https://github.com/nodesire7/60s/actions"><img src=".github/icons/actions.svg" width="28" height="28" alt=""><br><strong>运行记录</strong></a></td><td align="center" width="33%"><a href="https://nodesire7.github.io/60s/"><img src=".github/icons/pages.svg" width="28" height="28" alt=""><br><strong>GitHub Pages</strong></a></td></tr>
+</table>
+
+<p align="center"><a href="#功能">功能</a> · <a href="#自动化架构">自动化架构</a> · <a href="#数据源">数据源</a> · <a href="#文件结构">文件结构</a> · <a href="#本地运行">本地运行</a> · <a href="#自建-runner-与部署">部署</a> · <a href="#性能与维护">维护</a> · <a href="#许可">许可</a></p>
 
 ---
 
@@ -26,9 +29,12 @@ Daily headlines · Chinese audio · Shareable cards · RSS
 
 每日热点新闻聚合、中文语音播报、RSS 订阅与 WebP 分享卡片。当前新闻来自上游公开 API，本项目负责获取、整理、生成与发布。
 
-| 在线阅读 | 语音播报 | 分享卡片 | RSS |
-| :---: | :---: | :---: | :---: |
-| [打开网页](https://60s.gbtgame.me/) | [播放 MP3](https://60s.gbtgame.me/60s.mp3) | [查看 WebP](https://60s.gbtgame.me/60s.webp) | [订阅 XML](https://60s.gbtgame.me/zhihu_daily_news.xml) |
+<details>
+<summary>预览今日新闻分享卡片</summary>
+
+<p align="center"><a href="https://60s.gbtgame.me/60s.webp"><img src="60s.webp" width="325" alt="每日新闻卡片"></a></p>
+
+</details>
 
 ## 功能
 

@@ -15,9 +15,12 @@
 
 </div>
 
-<p align="center">
-  <a href="https://60s.gbtgame.me/"><img src=".github/icons/read.svg" width="18" height="18" alt=""> <strong>Read</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/60s.mp3"><img src=".github/icons/audio.svg" width="18" height="18" alt=""> <strong>Audio</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/60s.webp"><img src=".github/icons/image.svg" width="18" height="18" alt=""> <strong>Card</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/zhihu_daily_news.xml"><img src=".github/icons/rss.svg" width="18" height="18" alt=""> <strong>RSS</strong></a> &nbsp;·&nbsp; <a href="https://github.com/nodesire7/60s/actions"><img src=".github/icons/actions.svg" width="18" height="18" alt=""> <strong>Actions</strong></a> &nbsp;·&nbsp; <a href="https://nodesire7.github.io/60s/"><img src=".github/icons/pages.svg" width="18" height="18" alt=""> <strong>GitHub Pages</strong></a>
-</p>
+<table align="center">
+<tr><td align="center" width="33%"><a href="https://60s.gbtgame.me/"><img src=".github/icons/read.svg" width="28" height="28" alt=""><br><strong>Read</strong></a></td><td align="center" width="33%"><a href="https://60s.gbtgame.me/60s.mp3"><img src=".github/icons/audio.svg" width="28" height="28" alt=""><br><strong>Listen</strong></a></td><td align="center" width="33%"><a href="https://60s.gbtgame.me/60s.webp"><img src=".github/icons/image.svg" width="28" height="28" alt=""><br><strong>Share card</strong></a></td></tr>
+<tr><td align="center" width="33%"><a href="https://60s.gbtgame.me/zhihu_daily_news.xml"><img src=".github/icons/rss.svg" width="28" height="28" alt=""><br><strong>Subscribe</strong></a></td><td align="center" width="33%"><a href="https://github.com/nodesire7/60s/actions"><img src=".github/icons/actions.svg" width="28" height="28" alt=""><br><strong>Actions</strong></a></td><td align="center" width="33%"><a href="https://nodesire7.github.io/60s/"><img src=".github/icons/pages.svg" width="28" height="28" alt=""><br><strong>GitHub Pages</strong></a></td></tr>
+</table>
+
+<p align="center"><a href="#features">Features</a> · <a href="#pipeline">Pipeline</a> · <a href="#data-sources">Data sources</a> · <a href="#repository-layout">Repository layout</a> · <a href="#local-usage">Local usage</a> · <a href="#self-hosted-runner-and-deployment">Deployment</a> · <a href="#performance-and-maintenance">Maintenance</a> · <a href="#license">License</a></p>
 
 ---
 
@@ -25,9 +28,12 @@
 
 A daily news aggregation and publishing pipeline. News currently comes from public upstream APIs; this project retrieves and formats it, generates Chinese speech and WebP cards, and publishes static files. It does not independently report or fact-check news.
 
-| Read | Listen | Share | Subscribe |
-| :---: | :---: | :---: | :---: |
-| [Website](https://60s.gbtgame.me/) | [MP3](https://60s.gbtgame.me/60s.mp3) | [WebP](https://60s.gbtgame.me/60s.webp) | [RSS](https://60s.gbtgame.me/zhihu_daily_news.xml) |
+<details>
+<summary>Preview today's share card</summary>
+
+<p align="center"><a href="https://60s.gbtgame.me/60s.webp"><img src="60s.webp" width="325" alt="Daily news card"></a></p>
+
+</details>
 
 ## Features
 
@@ -113,7 +119,7 @@ python -m pip install -r requirements.txt
 python sixty_seconds_daily.py
 ```
 
-Windows PowerShell: `.\\.venv\\Scripts\\Activate.ps1`. CMD: `.venv\\Scripts\\activate.bat`. CI sets CHROME_PATH and CHROMEDRIVER_PATH.
+Windows PowerShell: `.\.venv\Scripts\Activate.ps1`. CMD: `.venv\Scripts\activate.bat`. CI sets CHROME_PATH and CHROMEDRIVER_PATH.
 
 ```bash
 python rss_to_tts.py --output 60s
