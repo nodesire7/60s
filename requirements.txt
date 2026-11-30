@@ -28,3 +28,9 @@ requests>=2.31.0
 # 1. 确保在虚拟环境中运行
 # 2. 使用: python install_windows.py 进行自动安装
 # 3. 如果遇到权限问题，请以管理员身份运行命令提示符
+
+edge-tts
+
+selenium
+
+webdriver-manager
