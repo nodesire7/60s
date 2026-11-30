@@ -1,14 +1,34 @@
-# 每天60秒读懂世界
+<div align="center">
 
-每日热点新闻聚合、中文语音播报、RSS 订阅与 WebP 分享卡片。新闻内容来自上游公开 API，本项目负责获取、整理、生成与发布。
+<img src="favicon.svg" width="80" height="80" alt="60s">
+
+# 每天60秒读懂世界 · 60s Daily News
+
+**每日热点 · 中文语音 · 一图速览 · RSS 订阅**
+
+Daily headlines · Chinese audio · Shareable cards · RSS
 
 [![60s Pipeline](https://github.com/nodesire7/60s/actions/workflows/60s.yml/badge.svg?branch=main)](https://github.com/nodesire7/60s/actions/workflows/60s.yml)
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Website-2088FF?logo=github&logoColor=white)](https://nodesire7.github.io/60s/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+[简体中文](README.md) · [English](README.en.md)
+
+</div>
+
 <p align="center">
   <a href="https://60s.gbtgame.me/"><img src=".github/icons/read.svg" width="18" height="18" alt=""> <strong>在线阅读</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/60s.mp3"><img src=".github/icons/audio.svg" width="18" height="18" alt=""> <strong>语音播报</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/60s.webp"><img src=".github/icons/image.svg" width="18" height="18" alt=""> <strong>分享卡片</strong></a> &nbsp;·&nbsp; <a href="https://60s.gbtgame.me/zhihu_daily_news.xml"><img src=".github/icons/rss.svg" width="18" height="18" alt=""> <strong>RSS 订阅</strong></a> &nbsp;·&nbsp; <a href="https://github.com/nodesire7/60s/actions"><img src=".github/icons/actions.svg" width="18" height="18" alt=""> <strong>运行记录</strong></a> &nbsp;·&nbsp; <a href="https://nodesire7.github.io/60s/"><img src=".github/icons/pages.svg" width="18" height="18" alt=""> <strong>GitHub Pages</strong></a>
 </p>
+
+---
+
+## 项目简介
+
+每日热点新闻聚合、中文语音播报、RSS 订阅与 WebP 分享卡片。当前新闻来自上游公开 API，本项目负责获取、整理、生成与发布。
+
+| 在线阅读 | 语音播报 | 分享卡片 | RSS |
+| :---: | :---: | :---: | :---: |
+| [打开网页](https://60s.gbtgame.me/) | [播放 MP3](https://60s.gbtgame.me/60s.mp3) | [查看 WebP](https://60s.gbtgame.me/60s.webp) | [订阅 XML](https://60s.gbtgame.me/zhihu_daily_news.xml) |
 
 ## 功能
 
@@ -94,7 +114,7 @@ python -m pip install -r requirements.txt
 python sixty_seconds_daily.py
 ```
 
-Windows 激活命令为 `.venv\Scripts\activate`。CI 使用 CHROME_PATH、CHROMEDRIVER_PATH 指定匹配的浏览器与驱动。
+Windows PowerShell 使用 `.\.venv\Scripts\Activate.ps1`，CMD 使用 `.venv\Scripts\activate.bat`。CI 使用 CHROME_PATH、CHROMEDRIVER_PATH 指定匹配的浏览器与驱动。
 
 ```bash
 python rss_to_tts.py --output 60s
