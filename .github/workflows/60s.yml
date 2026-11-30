@@ -68,11 +68,11 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-          cache: 'pip'
 
       - name: Install Python dependencies
         if: steps.date_check.outputs.skip != 'true'
         run: |
+          export PIP_CACHE_DIR="$RUNNER_TOOL_CACHE/60s-pip"
           KEY=$( { python -VV; sha256sum requirements.txt; } | sha256sum | cut -d' ' -f1)
           VENV="$RUNNER_TOOL_CACHE/60s-venv/$KEY"
           if [ ! -f "$VENV/.ready" ] || ! "$VENV/bin/python" -m pip check; then
@@ -93,6 +93,7 @@ jobs:
             fi
           done
           echo "$VENV/bin" >> "$GITHUB_PATH"
+          echo "Python cache: $(du -sh "$VENV" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Setup Chrome
         if: steps.date_check.outputs.skip != 'true'
@@ -113,6 +114,7 @@ jobs:
           "$CHROME_PATH" --version
           "$CHROMEDRIVER_PATH" --version
           du -sh "$RUNNER_TOOL_CACHE"
+          { echo "### Browser versions"; echo '```text'; "$CHROME_PATH" --version; "$CHROMEDRIVER_PATH" --version; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run 60s pipeline (RSS + TTS + WebP)
         id: build
@@ -126,7 +128,7 @@ jobs:
           rm -f 60s.mp3 60s.webp 60s.html index.html zhihu_daily_news.xml data-date.txt build-manifest.json
           echo "=== 执行每日构建 $(TZ='Asia/Shanghai' date '+%F %T %Z') ==="
           set +e
-          python sixty_seconds_daily.py
+          time python sixty_seconds_daily.py
           code=$?
           set -e
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
@@ -213,6 +215,14 @@ jobs:
             done
           fi
           du -sh "$RUNNER_TOOL_CACHE"
+      - name: Report build status
+        if: always()
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+          SKIP: ${{ steps.date_check.outputs.skip }}
+          RESULT: ${{ steps.build.outcome }}
+        run: |
+          printf "### Build\n- Mode: %s\n- Skip: %s\n- Pipeline: %s\n" "$MODE" "$SKIP" "$RESULT" >> "$GITHUB_STEP_SUMMARY"
       - id: release
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
