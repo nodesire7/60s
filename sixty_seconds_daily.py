@@ -938,7 +938,7 @@ def scrape_zhihu_and_generate_rss():
         if not generate_static_html(api_data):
             logger.error("静态HTML生成失败")
             return 'error'
-        write_data_date(api_data['date'])
+
         return 'ok'
 
     logger.info(f"API 数据不可用（{state}），尝试从知乎爬取数据...")
@@ -966,7 +966,6 @@ def scrape_zhihu_and_generate_rss():
         logger.error("静态HTML生成失败")
         return 'error'
 
-    write_data_date(xml_date)
     return 'ok'
 
 
@@ -1017,7 +1016,8 @@ def generate_webp_image():
             logger.info(f"[WebP] {line.strip()}")
 
     if result.returncode != 0:
-        logger.warning(f"generate_webp.py exited with code {result.returncode}, continuing anyway")
+        logger.error(f"generate_webp.py exited with code {result.returncode}")
+        return False
     else:
         logger.info("网页截图生成完成")
     return True
@@ -1088,6 +1088,18 @@ def main():
     else:
         logger.info("已跳过生成网页截图的步骤")
     
+    if not (args.no_scrape or args.no_tts or args.no_image):
+        from PIL import Image
+        for name in ("60s.mp3", "60s.webp", "60s.html", "index.html", "zhihu_daily_news.xml"):
+            path = os.path.join(BASE_DIR, name)
+            if not os.path.isfile(path) or os.path.getsize(path) == 0:
+                logger.error(f"Missing output: {name}")
+                return 1
+        with Image.open(os.path.join(BASE_DIR, "60s.webp")) as image:
+            image.verify()
+        if not write_data_date(today_cst()):
+            return 1
+
     # 记录结束时间
     end_time = time.time()
     execution_time = end_time - start_time
