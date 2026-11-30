@@ -69,6 +69,13 @@ jobs:
             "$VENV/bin/python" -m pip check
             touch "$VENV/.ready"
           fi
+          touch "$VENV/.ready"
+          find "$RUNNER_TOOL_CACHE/60s-venv" -mindepth 2 -maxdepth 2 -type f -name .ready -mtime +30 -print0 | while IFS= read -r -d '' marker; do
+            old=$(dirname "$marker")
+            if [ "$old" != "$VENV" ]; then
+              rm -rf -- "$old"
+            fi
+          done
           echo "$VENV/bin" >> "$GITHUB_PATH"
 
       - name: Setup Chrome
