@@ -1,32 +1,34 @@
-name: Daily 60s Build
-
+name: 60s Pipeline
 on:
   push:
     branches: [main]
   schedule:
-    # 北京时间 06:00–12:40，每 20 分钟检查一次
     - cron: '*/20 22-23 * * *'
     - cron: '*/20 0-4 * * *'
+    - cron: '0 13 * * *'
   workflow_dispatch:
     inputs:
-      force_rebuild:
-        description: Force rebuild all daily outputs
-        type: boolean
-        default: false
-
+      mode:
+        description: Operation
+        type: choice
+        default: auto
+        options: [auto, force, deploy, purge, verify, watchdog, maintenance]
 permissions:
-  contents: write
-
+  contents: read
 concurrency:
-  group: daily-60s-build
+  group: 60s-pipeline
   cancel-in-progress: false
-
 jobs:
   build:
     # 在自己的 Ubuntu 服务器执行，而不是 GitHub 托管的 ubuntu-latest
     if: github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, x64, 60s-docker]
     timeout-minutes: 40
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.release.outputs.sha }}
+      mode: ${{ steps.mode.outputs.mode }}
 
     steps:
       - name: Checkout
@@ -36,13 +38,24 @@ jobs:
           clean: true
           persist-credentials: false
 
+      - id: mode
+        env:
+          MODE: ${{ inputs.mode }}
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          mode="${MODE:-auto}"
+          if [ "$EVENT" = schedule ] && [ "$SCHEDULE" = '0 13 * * *' ]; then mode=watchdog; fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
       - name: Check today's data status
         id: date_check
         run: |
           TODAY=$(TZ='Asia/Shanghai' date +'%Y-%m-%d')
           BUILT=$(cat data-date.txt 2>/dev/null | tr -d '\r\n ' || true)
           echo "today_bjt=$TODAY" >> "$GITHUB_OUTPUT"
-          if [ "$BUILT" = "$TODAY" ] && [ -s build-manifest.json ] && [ "${{ inputs.force_rebuild }}" != "true" ] && python3 -c 'import json,hashlib; from pathlib import Path; m=json.load(open("build-manifest.json")); assert m["date"]==Path("data-date.txt").read_text().strip(); assert set(m["files"])=={"60s.mp3","60s.webp","60s.html","index.html","zhihu_daily_news.xml"}; assert all(hashlib.sha256(Path(p).read_bytes()).hexdigest()==h for p,h in m["files"].items())'; then
+          if [ "${{ steps.mode.outputs.mode }}" != auto ] && [ "${{ steps.mode.outputs.mode }}" != force ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ "$BUILT" = "$TODAY" ] && [ -s build-manifest.json ] && [ "${{ steps.mode.outputs.mode == 'force' }}" != "true" ] && python3 -c 'import json,hashlib; from pathlib import Path; m=json.load(open("build-manifest.json")); assert m["date"]==Path("data-date.txt").read_text().strip(); assert set(m["files"])=={"60s.mp3","60s.webp","60s.html","index.html","zhihu_daily_news.xml"}; assert all(hashlib.sha256(Path(p).read_bytes()).hexdigest()==h for p,h in m["files"].items())'; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "今日（$TODAY）数据已生成，跳过构建"
           else
@@ -189,3 +202,111 @@ jobs:
           git push origin HEAD:main
           echo "已推送 $TODAY 的数据"
 
+
+      - name: Maintain Python cache
+        if: steps.mode.outputs.mode == 'maintenance'
+        run: |
+          root="$RUNNER_TOOL_CACHE/60s-venv"
+          if [ -d "$root" ]; then
+            find "$root" -mindepth 2 -maxdepth 2 -type f -name .ready -mtime +30 -print0 | while IFS= read -r -d '' marker; do
+              rm -rf -- "$(dirname "$marker")"
+            done
+          fi
+          du -sh "$RUNNER_TOOL_CACHE"
+      - id: release
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: build
+    if: github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main' && contains(fromJSON('["auto","force","deploy"]'), needs.build.outputs.mode)
+    runs-on: [self-hosted, linux, x64, 60s-docker]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+      deployed: ${{ steps.deploy.outcome }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          persist-credentials: false
+      - id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - id: freshness
+        name: Check whether public files already match
+        run: |
+          if python3 verify_release.py --attempts 1; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Validate and package static site
+        if: steps.freshness.outputs.current != 'true' || needs.build.outputs.mode == 'deploy'
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,shutil,tempfile,os
+          from pathlib import Path
+          m=json.loads(Path("build-manifest.json").read_text())
+          assert m["date"]==Path("data-date.txt").read_text().strip()
+          assert set(m["files"])=={"60s.mp3","60s.webp","60s.html","index.html","zhihu_daily_news.xml"}
+          for p,h in m["files"].items():
+              assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==h,p
+          root=Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"]))
+          for p in [*m["files"],"build-manifest.json","data-date.txt","CNAME","ads.txt","favicon.svg"]:
+              shutil.copyfile(p,root/p)
+          shutil.copytree("css",root/"css")
+          (root/".nojekyll").touch()
+          import tarfile
+          with tarfile.open(Path(os.environ["RUNNER_TEMP"])/"60s-pages.tar","w") as tar:
+              for p in root.iterdir():
+                  tar.add(p,arcname=p.name)
+          shutil.rmtree(root)
+          PY
+      - if: steps.freshness.outputs.current != 'true' || needs.build.outputs.mode == 'deploy'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/60s-pages.tar
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+      - id: deploy
+        if: steps.freshness.outputs.current != 'true' || needs.build.outputs.mode == 'deploy'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+  verify:
+    needs: [build, deploy]
+    if: always() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') && needs.build.outputs.mode != 'maintenance' && github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, 60s-docker]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          persist-credentials: false
+      - name: Purge Cloudflare cache
+        if: needs.deploy.outputs.deployed == 'success' || needs.build.outputs.mode == 'purge'
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ZONE: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: |
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ZONE" ]; then
+            echo "::error::Cloudflare secrets not configured"
+            exit 1
+          fi
+          set -o pipefail
+          curl --fail-with-body -sS --max-time 20 -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/purge_cache" -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data '{"files":["https://60s.gbtgame.me/","https://60s.gbtgame.me/index.html","https://60s.gbtgame.me/60s.html","https://60s.gbtgame.me/60s.mp3","https://60s.gbtgame.me/60s.webp","https://60s.gbtgame.me/zhihu_daily_news.xml","https://60s.gbtgame.me/build-manifest.json","https://60s.gbtgame.me/data-date.txt"]}' | python3 -c 'import json,sys; assert json.load(sys.stdin)["success"]'
+      - name: Verify every public artifact
+        run: |
+          if [ "${{ needs.build.outputs.mode }}" = watchdog ]; then
+            python3 verify_release.py --today --attempts 3
+          else
+            python3 verify_release.py --attempts 3
+          fi
