@@ -29,6 +29,9 @@ jobs:
     outputs:
       revision: ${{ steps.release.outputs.sha }}
       mode: ${{ steps.mode.outputs.mode }}
+      skip: ${{ steps.date_check.outputs.skip }}
+      publishable: ${{ steps.date_check.outputs.publishable }}
+      build_exit_code: ${{ steps.build.outputs.exit_code }}
 
     steps:
       - name: Checkout
@@ -49,19 +52,101 @@ jobs:
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
       - name: Check today's data status
         id: date_check
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
         run: |
+          set -euo pipefail
           TODAY=$(TZ='Asia/Shanghai' date +'%Y-%m-%d')
-          BUILT=$(cat data-date.txt 2>/dev/null | tr -d '\r\n ' || true)
           echo "today_bjt=$TODAY" >> "$GITHUB_OUTPUT"
-          if [ "${{ steps.mode.outputs.mode }}" != auto ] && [ "${{ steps.mode.outputs.mode }}" != force ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          elif [ "$BUILT" = "$TODAY" ] && [ -s build-manifest.json ] && [ "${{ steps.mode.outputs.mode == 'force' }}" != "true" ] && python3 -c 'import json,hashlib; from pathlib import Path; m=json.load(open("build-manifest.json")); assert m["date"]==Path("data-date.txt").read_text().strip(); assert set(m["files"])=={"60s.mp3","60s.webp","60s.html","index.html","zhihu_daily_news.xml"}; assert all(hashlib.sha256(Path(p).read_bytes()).hexdigest()==h for p,h in m["files"].items())'; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "今日（$TODAY）数据已生成，跳过构建"
+
+          # Validate the complete local release, including the actual RSS news date.
+          # This intentionally uses only the Python standard library so it works before
+          # setup-python/dependency installation.
+          if python3 - "$TODAY" "$MODE" <<'PY'
+          import hashlib
+          import json
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from datetime import date
+
+          today, mode = sys.argv[1:3]
+          required = {"60s.mp3", "60s.webp", "60s.html", "index.html", "zhihu_daily_news.xml"}
+          try:
+              from pathlib import Path
+              manifest = json.loads(Path("build-manifest.json").read_text())
+              data_date = Path("data-date.txt").read_text().strip()
+              assert manifest.get("date") == data_date
+              assert set(manifest.get("files", {})) == required
+              for name, expected in manifest["files"].items():
+                  path = Path(name)
+                  assert path.is_file() and path.stat().st_size > 0
+                  assert hashlib.sha256(path.read_bytes()).hexdigest() == expected
+
+              root = ET.parse("zhihu_daily_news.xml").getroot()
+              item = root.find(".//item")
+              assert item is not None
+              title = item.findtext("title") or ""
+              description = item.findtext("description") or ""
+              pub_date = item.findtext("pubDate") or ""
+              found = None
+              for value in (description, title):
+                  match = re.search(r"(\\d{4})年(\\d{1,2})月(\\d{1,2})日", value)
+                  if match:
+                      found = date(int(match.group(1)), int(match.group(2)), int(match.group(3))).isoformat()
+                      break
+              if found is None:
+                  match = re.search(r"(\\d{1,2})月(\\d{1,2})日", title)
+                  if match:
+                      found = date(int(today[:4]), int(match.group(1)), int(match.group(2))).isoformat()
+              if found is None:
+                  from email.utils import parsedate_to_datetime
+                  if pub_date:
+                      found = parsedate_to_datetime(pub_date).date().isoformat()
+              assert found == data_date, f"RSS date {found!r} does not match data-date.txt {data_date!r}"
+
+              if mode in ("auto", "watchdog"):
+                  assert data_date == today, f"daily release is stale: {data_date}"
+              print(f"Valid release: {data_date}; RSS date: {found}")
+          except Exception as exc:
+              print(f"Release validation failed: {exc}")
+              raise SystemExit(1)
+          PY
+          then
+            VALID=true
           else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-            echo "当前数据日期: ${BUILT:-none}，需要构建 $TODAY"
+            VALID=false
           fi
+
+          case "$MODE" in
+            auto|watchdog)
+              if [ "$VALID" = true ]; then
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                echo "publishable=true" >> "$GITHUB_OUTPUT"
+                echo "今日（$TODAY）数据和 RSS 日期均已验证，跳过构建"
+              else
+                echo "skip=false" >> "$GITHUB_OUTPUT"
+                echo "publishable=false" >> "$GITHUB_OUTPUT"
+                echo "当前发布无效或不是今日数据，开始重新构建 $TODAY"
+              fi
+              ;;
+            force)
+              echo "skip=false" >> "$GITHUB_OUTPUT"
+              echo "publishable=false" >> "$GITHUB_OUTPUT"
+              ;;
+            deploy)
+              if [ "$VALID" != true ]; then
+                echo "::error::当前本地发布包不完整或 RSS 日期与清单不一致，拒绝部署"
+                exit 1
+              fi
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "publishable=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "publishable=false" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
 
       - name: Setup Python
         if: steps.date_check.outputs.skip != 'true'
@@ -244,7 +329,7 @@ jobs:
 
   deploy:
     needs: build
-    if: github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main' && contains(fromJSON('["auto","force","deploy"]'), needs.build.outputs.mode)
+    if: github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main' && contains(fromJSON('["auto","force","deploy","watchdog"]'), needs.build.outputs.mode) && (needs.build.outputs.publishable == 'true' || needs.build.outputs.build_exit_code == '0')
     runs-on: [self-hosted, linux, x64, 60s-docker]
     timeout-minutes: 10
     permissions:
@@ -309,7 +394,7 @@ jobs:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
   verify:
     needs: [build, deploy]
-    if: always() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') && needs.build.outputs.mode != 'maintenance' && github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
+    if: always() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') && needs.build.outputs.mode != 'maintenance' && (needs.build.outputs.publishable == 'true' || contains(fromJSON('["verify","purge","watchdog"]'), needs.build.outputs.mode)) && github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, x64, 60s-docker]
     timeout-minutes: 5
     steps:
