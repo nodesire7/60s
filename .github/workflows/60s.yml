@@ -309,9 +309,11 @@ jobs:
           import os
           from pathlib import Path
           root = Path("/deploy/releases")
-          keep = {p.name for p in sorted((p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")), key=lambda p: p.stat().st_mtime, reverse=True)[:3]}
-          for p in root.iterdir():
-              if p.is_dir() and not p.name.startswith(".") and p.name not in keep:
+          active = Path("/deploy/current").resolve().name
+          candidates = [p for p in root.iterdir() if p.is_dir() and not p.is_symlink() and not p.name.startswith(".")]
+          keep = {active, *(p.name for p in sorted(candidates, key=lambda p: p.stat().st_mtime, reverse=True)[:3])}
+          for p in candidates:
+              if p.name not in keep:
                   import shutil
                   shutil.rmtree(p)
           print("Retained releases:", ", ".join(sorted(keep)))
