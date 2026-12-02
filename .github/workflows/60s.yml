@@ -249,14 +249,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      pages: write
-      id-token: write
     outputs:
       revision: ${{ steps.revision.outputs.sha }}
-      deployed: ${{ steps.deploy.outcome }}
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      deployed: ${{ steps.publish.outputs.deployed }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -264,49 +259,65 @@ jobs:
           persist-credentials: false
       - id: revision
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - id: freshness
-        name: Check whether public files already match
+      - name: Confirm server deployment mount
         run: |
-          if python3 verify_release.py --attempts 1; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "current=false" >> "$GITHUB_OUTPUT"
+          if [ ! -f /deploy/.60s-server-deploy-ready ]; then
+            echo "::error::服务器发布目录未挂载。请先执行 deploy/bootstrap-server.sh，并重建 60s-runner 容器。"
+            exit 1
           fi
-      - name: Validate and package static site
-        if: steps.freshness.outputs.current != 'true' || needs.build.outputs.mode == 'deploy'
+          if [ "$(cat /deploy/.60s-server-deploy-ready)" != "60s-server-deploy-v1" ]; then
+            echo "::error::服务器发布目录标记无效，拒绝部署"
+            exit 1
+          fi
+          mkdir -p /deploy/releases
+      - name: Validate and publish to server
+        id: publish
         run: |
+          set -euo pipefail
           python3 - <<'PY'
-          import hashlib,json,shutil,tempfile,os
+          import hashlib, json
           from pathlib import Path
-          m=json.loads(Path("build-manifest.json").read_text())
-          assert m["date"]==Path("data-date.txt").read_text().strip()
-          assert set(m["files"])=={"60s.mp3","60s.webp","60s.html","index.html","zhihu_daily_news.xml"}
-          for p,h in m["files"].items():
-              assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==h,p
-          root=Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"]))
-          for p in [*m["files"],"build-manifest.json","data-date.txt","CNAME","ads.txt","favicon.svg"]:
-              shutil.copyfile(p,root/p)
-          shutil.copytree("css",root/"css")
-          (root/".nojekyll").touch()
-          import tarfile
-          with tarfile.open(Path(os.environ["RUNNER_TEMP"])/"60s-pages.tar","w") as tar:
-              for p in root.iterdir():
-                  tar.add(p,arcname=p.name)
-          shutil.rmtree(root)
+          manifest = json.loads(Path("build-manifest.json").read_text())
+          assert manifest["date"] == Path("data-date.txt").read_text().strip()
+          assert set(manifest["files"]) == {"60s.mp3", "60s.webp", "60s.html", "index.html", "zhihu_daily_news.xml"}
+          for name, expected in manifest["files"].items():
+              path = Path(name)
+              assert path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == expected, name
           PY
-      - if: steps.freshness.outputs.current != 'true' || needs.build.outputs.mode == 'deploy'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/60s-pages.tar
-          retention-days: 1
-          if-no-files-found: error
-          compression-level: 0
-      - id: deploy
-        if: steps.freshness.outputs.current != 'true' || needs.build.outputs.mode == 'deploy'
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
-        with:
-          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          REVISION="$(git rev-parse HEAD)"
+          STAGE="/deploy/releases/.staging-$REVISION"
+          TARGET="/deploy/releases/$REVISION"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          for file in 60s.mp3 60s.webp 60s.html index.html zhihu_daily_news.xml build-manifest.json data-date.txt CNAME ads.txt favicon.svg; do
+            [ ! -f "$file" ] || install -m 0644 "$file" "$STAGE/$file"
+          done
+          cp -a css "$STAGE/css"
+          touch "$STAGE/.nojekyll"
+          test -s "$STAGE/index.html"
+          test -s "$STAGE/60s.mp3"
+          test -s "$STAGE/60s.webp"
+          if [ -e "$TARGET" ]; then
+            rm -rf "$STAGE"
+          else
+            mv "$STAGE" "$TARGET"
+          fi
+          ln -s "releases/$REVISION" "/deploy/.current-$REVISION"
+          mv -Tf "/deploy/.current-$REVISION" /deploy/current
+          printf '%s\n' "$REVISION" > /deploy/current/.deployed-revision
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path("/deploy/releases")
+          keep = {p.name for p in sorted((p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")), key=lambda p: p.stat().st_mtime, reverse=True)[:3]}
+          for p in root.iterdir():
+              if p.is_dir() and not p.name.startswith(".") and p.name not in keep:
+                  import shutil
+                  shutil.rmtree(p)
+          print("Retained releases:", ", ".join(sorted(keep)))
+          PY
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+          echo "Published revision $REVISION to the server's atomic release directory."
   verify:
     needs: [build, deploy]
     if: always() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') && needs.build.outputs.mode != 'maintenance' && github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
