@@ -91,12 +91,12 @@ jobs:
               pub_date = item.findtext("pubDate") or ""
               found = None
               for value in (description, title):
-                  match = re.search(r"(\\d{4})年(\\d{1,2})月(\\d{1,2})日", value)
+                  match = re.search(r"(\d{4})年(\d{1,2})月(\d{1,2})日", value)
                   if match:
                       found = date(int(match.group(1)), int(match.group(2)), int(match.group(3))).isoformat()
                       break
               if found is None:
-                  match = re.search(r"(\\d{1,2})月(\\d{1,2})日", title)
+                  match = re.search(r"(\d{1,2})月(\d{1,2})日", title)
                   if match:
                       found = date(int(today[:4]), int(match.group(1)), int(match.group(2))).isoformat()
               if found is None:
@@ -285,9 +285,39 @@ jobs:
 
           TODAY=$(TZ='Asia/Shanghai' date +'%F %H:%M')
           git commit -m "Daily build: $TODAY [skip ci]"
-          git pull --rebase --autostash origin main
-          git push origin HEAD:main
-          echo "已推送 $TODAY 的数据"
+
+          # Retry transient GitHub/network failures without force-pushing.
+          # Rebase on the latest main on every attempt to avoid stale runner checkouts.
+          pushed=false
+          for attempt in 1 2 3; do
+            echo "Git push attempt $attempt/3"
+            if git fetch origin main; then
+              if ! git rebase origin/main; then
+                git rebase --abort || true
+                echo "::error::与最新 main 存在无法自动解决的冲突，停止推送"
+                exit 1
+              fi
+              if git push origin HEAD:main; then
+                pushed=true
+                break
+              fi
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 5))
+            fi
+          done
+
+          if [ "$pushed" != true ]; then
+            echo "::error::连续 3 次推送失败"
+            exit 1
+          fi
+
+          git fetch origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::推送后未能在 origin/main 确认本次提交"
+            exit 1
+          fi
+          echo "已推送并确认 $TODAY 的数据：$(git rev-parse HEAD)"
 
 
       - name: Maintain local caches
