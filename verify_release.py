@@ -33,12 +33,12 @@ def expected(today=False):
     pub_date = item.findtext("pubDate") or ""
     rss_date = None
     for value in (description, title):
-        match = re.search(r"(\\d{4})年(\\d{1,2})月(\\d{1,2})日", value)
+        match = re.search(r"(\d{4})年(\d{1,2})月(\d{1,2})日", value)
         if match:
             rss_date = datetime(int(match.group(1)), int(match.group(2)), int(match.group(3))).date().isoformat()
             break
     if rss_date is None:
-        match = re.search(r"(\\d{1,2})月(\\d{1,2})日", title)
+        match = re.search(r"(\d{1,2})月(\d{1,2})日", title)
         if match:
             year = datetime.now(timezone(timedelta(hours=8))).year
             rss_date = datetime(year, int(match.group(1)), int(match.group(2))).date().isoformat()
