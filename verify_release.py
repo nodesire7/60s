@@ -19,6 +19,34 @@ def expected(today=False):
     date = Path("data-date.txt").read_text().strip()
     if m["date"] != date or set(m["files"]) != FILES:
         raise ValueError("Invalid manifest")
+    # The manifest date alone is not enough: verify that the RSS actually
+    # contains news for the same date, preventing stale XML from being
+    # published with a freshly-written data-date.txt.
+    import re
+    import xml.etree.ElementTree as ET
+    root = ET.parse("zhihu_daily_news.xml").getroot()
+    item = root.find(".//item")
+    if item is None:
+        raise ValueError("RSS contains no items")
+    title = item.findtext("title") or ""
+    description = item.findtext("description") or ""
+    pub_date = item.findtext("pubDate") or ""
+    rss_date = None
+    for value in (description, title):
+        match = re.search(r"(\\d{4})年(\\d{1,2})月(\\d{1,2})日", value)
+        if match:
+            rss_date = datetime(int(match.group(1)), int(match.group(2)), int(match.group(3))).date().isoformat()
+            break
+    if rss_date is None:
+        match = re.search(r"(\\d{1,2})月(\\d{1,2})日", title)
+        if match:
+            year = datetime.now(timezone(timedelta(hours=8))).year
+            rss_date = datetime(year, int(match.group(1)), int(match.group(2))).date().isoformat()
+    if rss_date is None and pub_date:
+        from email.utils import parsedate_to_datetime
+        rss_date = parsedate_to_datetime(pub_date).date().isoformat()
+    if rss_date != date:
+        raise ValueError(f"RSS date mismatch: {rss_date!r} != manifest date {date!r}")
     if today and date != datetime.now(timezone(timedelta(hours=8))).date().isoformat():
         raise ValueError("Daily data is stale: " + date)
     files = dict(m["files"])
