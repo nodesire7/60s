@@ -16,7 +16,7 @@ KEY="/etc/nginx/ssl/gbtgame.key"
 docker inspect 60s-runner >/dev/null 2>&1 || { echo "Container 60s-runner is not running"; exit 1; }
 [[ -f "$CERT" && -f "$KEY" ]] || { echo "Expected existing TLS certificate files were not found: $CERT / $KEY"; exit 1; }
 
-if grep -RqsE 'server_name[[:space:]].*60s\\.gbtgame\\.me' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null; then
+if grep -RqsE 'server_name[[:space:]].*60s\.gbtgame\.me' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null; then
   echo "An Nginx vhost for 60s.gbtgame.me already exists. Inspect it and merge the root/proxy change manually; refusing to create a duplicate."
   exit 1
 fi
@@ -30,7 +30,18 @@ sudo chmod 0644 "$DEPLOY_ROOT/.60s-server-deploy-ready"
 
 if ! grep -Fq "$DEPLOY_ROOT:/deploy" "$COMPOSE_FILE"; then
   sudo cp -a "$COMPOSE_FILE" "$COMPOSE_FILE.bak.$(date +%Y%m%d-%H%M%S)"
-  sudo sed -i "/- runner_cache:\\/opt\\/hostedtoolcache/a\\      - $DEPLOY_ROOT:/deploy" "$COMPOSE_FILE"
+  sudo python3 - "$COMPOSE_FILE" "$DEPLOY_ROOT" <<'PY'
+import sys
+from pathlib import Path
+compose = Path(sys.argv[1])
+deploy_root = sys.argv[2]
+text = compose.read_text()
+marker = "      - runner_cache:/opt/hostedtoolcache"
+if marker not in text:
+    raise SystemExit("Could not find runner_cache volume entry; compose file left unchanged")
+text = text.replace(marker, marker + f"\n      - {deploy_root}:/deploy", 1)
+compose.write_text(text)
+PY
 fi
 
 sudo systemctl stop 60s-runner.service || true
@@ -60,7 +71,7 @@ server {
         try_files $uri $uri/ =404;
     }
 
-    location ~* \\.(?:css|js|webp|png|jpg|jpeg|svg|woff2?)$ {
+    location ~* \.(?:css|js|webp|png|jpg|jpeg|svg|woff2?)$ {
         expires 7d;
         add_header Cache-Control "public, max-age=604800";
         try_files $uri =404;
