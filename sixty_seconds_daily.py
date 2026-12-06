@@ -742,6 +742,7 @@ def generate_static_html(api_data):
 <body>
     <div class="app-container" id="captureContent">
         <header>
+            <img src="GBTGAME-final.svg" alt="GBTGAME" width="176" height="36" style="display:block;margin:0 auto 8px;width:176px;height:36px;object-fit:contain">
             <h1>每天60秒读懂世界</h1>
         </header>
 
