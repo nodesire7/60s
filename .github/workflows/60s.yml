@@ -399,7 +399,7 @@ jobs:
           for p,h in m["files"].items():
               assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==h,p
           root=Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"]))
-          for p in [*m["files"],"build-manifest.json","data-date.txt","CNAME","ads.txt","favicon.svg"]:
+          for p in [*m["files"],"build-manifest.json","data-date.txt","CNAME","ads.txt","favicon.svg","GBTGAME-final.svg"]:
               shutil.copyfile(p,root/p)
           shutil.copytree("css",root/"css")
           (root/".nojekyll").touch()
