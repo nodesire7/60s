@@ -3,8 +3,8 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '*/20 22-23 * * *'
-    - cron: '*/20 0-4 * * *'
+    # 北京时间 04:00–12:00，每小时检查一次（GitHub cron 使用 UTC）
+    - cron: '0 20-23,0-4 * * *'
     - cron: '0 13 * * *'
   workflow_dispatch:
     inputs:
@@ -212,8 +212,8 @@ jobs:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
           CHROMEDRIVER_PATH: ${{ steps.chrome.outputs.chromedriver-path }}
           API_60S_CACHE_DB: ${{ runner.tool_cache }}/60s-api-cache/cache.sqlite3
-          API_60S_CACHE_TTL: '300'
-          API_60S_MIN_INTERVAL: '60'
+          API_60S_CACHE_TTL: '3600'
+          API_60S_MIN_INTERVAL: '3600'
           API_60S_429_COOLDOWN: '600'
         run: |
           "$CHROME_PATH" --version

@@ -59,5 +59,22 @@ class ApiCacheTests(unittest.TestCase):
         self.assertEqual(state, "error")
 
 
+    def test_stale_response_stops_without_mirror_fanout(self):
+        calls = []
+        stale_payload = {"code": 200, "data": {"date": "2026-12-06", "news": ["yesterday"]}}
+
+        def get(url, **kwargs):
+            calls.append(url)
+            return FakeResponse(200, stale_payload)
+
+        result, state = fetch_cached_json(
+            self.sources, self.today, self.logger, self.normalize, self.db,
+            request_get=get,
+        )
+        self.assertIsNone(result)
+        self.assertEqual(state, "stale")
+        self.assertEqual(calls, [self.sources[0][1]])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -97,7 +97,9 @@ def fetch_cached_json(
 
     for index, (name, url) in enumerate(sources):
         if index:
-            time.sleep(min_interval)
+            # A secondary mirror is only a transport/5xx failover, not another
+            # hourly poll. Space fallback attempts by at least 60 seconds.
+            time.sleep(min(60, max(1, min_interval)))
             with _connect(path) as db:
                 if _get(db, cooldown_key) > time.time():
                     logger.warning("Shared upstream cooldown activated; stop fallback requests")
