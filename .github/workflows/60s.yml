@@ -180,6 +180,10 @@ jobs:
           echo "$VENV/bin" >> "$GITHUB_PATH"
           echo "Python cache: $(du -sh "$VENV" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Test API cache and rate-limit behavior
+        if: steps.date_check.outputs.skip != 'true'
+        run: python -m unittest discover -s tests -v
+
       - name: Setup Chrome
         if: steps.date_check.outputs.skip != 'true'
         id: chrome
@@ -200,7 +204,6 @@ jobs:
           60S_API_MIN_INTERVAL: '60'
           60S_API_429_COOLDOWN: '600'
         run: |
-          mkdir -p "$(dirname "$60S_API_CACHE_DB")"
           "$CHROME_PATH" --version
           "$CHROMEDRIVER_PATH" --version
           du -sh "$RUNNER_TOOL_CACHE"
