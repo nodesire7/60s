@@ -143,8 +143,7 @@ def fetch_cached_json(
             return None, "error"
         if data.get("date") != today:
             logger.info(f"{name} data date {data.get('date')}; waiting for today's release")
-            saw_stale = True
-            continue
+            return None, 'stale'
 
         with _connect(path) as db:
             db.execute(
