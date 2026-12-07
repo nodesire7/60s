@@ -199,10 +199,6 @@ jobs:
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
           CHROMEDRIVER_PATH: ${{ steps.chrome.outputs.chromedriver-path }}
-          60S_API_CACHE_DB: ${{ runner.tool_cache }}/60s-api-cache/cache.sqlite3
-          60S_API_CACHE_TTL: '300'
-          60S_API_MIN_INTERVAL: '60'
-          60S_API_429_COOLDOWN: '600'
         run: |
           "$CHROME_PATH" --version
           "$CHROMEDRIVER_PATH" --version
@@ -215,6 +211,10 @@ jobs:
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
           CHROMEDRIVER_PATH: ${{ steps.chrome.outputs.chromedriver-path }}
+          60S_API_CACHE_DB: ${{ runner.tool_cache }}/60s-api-cache/cache.sqlite3
+          60S_API_CACHE_TTL: '300'
+          60S_API_MIN_INTERVAL: '60'
+          60S_API_429_COOLDOWN: '600'
         run: |
           "$CHROME_PATH" --version
           "$CHROMEDRIVER_PATH" --version
