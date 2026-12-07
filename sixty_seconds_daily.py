@@ -164,49 +164,28 @@ def normalize_api_data(raw):
 
 
 def fetch_data_from_api():
-    """从上游 API 获取今日数据。
+    """Fetch today's public API data through a persistent rate-aware cache."""
+    from api_fetch_cache import fetch_cached_json
 
-    返回 (data, state)：
-      state = "ok"     拿到了今天的数据
-      state = "stale"  接口可用，但数据还停留在旧日期（上游尚未发布）
-      state = "error"  所有接口都不可用
-    """
-    headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-                      '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Accept': 'application/json, text/plain, */*',
-    }
     today = today_cst()
-    saw_stale = False
-
-    for name, api_url in API_SOURCES:
-        logger.info(f"尝试从 {name} 获取数据: {api_url}")
-        try:
-            response = requests.get(api_url, headers=headers, timeout=15)
-            response.raise_for_status()
-            payload = response.json()
-        except Exception as e:
-            logger.warning(f"{name} 请求失败: {e}")
-            continue
-
-        if not isinstance(payload, dict) or payload.get('code') != 200:
-            logger.warning(f"{name} 返回状态异常: {str(payload)[:200]}")
-            continue
-
-        data = normalize_api_data(payload.get('data') or {})
-        if not data:
-            logger.warning(f"{name} 返回的数据不完整，忽略")
-            continue
-
-        if data['date'] != today:
-            logger.warning(f"{name} 数据仍停留在 {data['date']}（今天 {today}），上游尚未发布")
-            saw_stale = True
-            continue
-
-        logger.info(f"{name} 获取成功: {data['date']}，{len(data['news'])} 条新闻")
-        return data, 'ok'
-
-    return None, ('stale' if saw_stale else 'error')
+    payload, state = fetch_cached_json(
+        sources=API_SOURCES, today=today, logger=logger, normalize=normalize_api_data,
+        db_path=os.environ.get('60S_API_CACHE_DB'),
+        cache_ttl=int(os.environ.get('60S_API_CACHE_TTL', '300')),
+        min_interval=int(os.environ.get('60S_API_MIN_INTERVAL', '60')),
+        default_cooldown=int(os.environ.get('60S_API_429_COOLDOWN', '600')),
+    )
+    if not payload:
+        return None, state
+    data = normalize_api_data(payload.get('data') or {})
+    if not data:
+        logger.warning('Cached or upstream API payload is invalid')
+        return None, 'error'
+    if data['date'] != today:
+        logger.warning(f"Upstream data is {data['date']} (today {today}); waiting for publication")
+        return None, 'stale'
+    logger.info(f"Fetched {data['date']}: {len(data['news'])} news items")
+    return data, 'ok'
 
 
 def resolve_lunar_info(api_data, year, month, day):
