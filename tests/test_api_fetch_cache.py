@@ -35,7 +35,7 @@ class ApiCacheTests(unittest.TestCase):
             calls.append(url)
             return FakeResponse(200, payload)
         first, state = fetch_cached_json(self.sources, self.today, self.logger, self.normalize, self.db, request_get=get)
-        second, state2 = fetch_cached_json(self.sources, self.today, self, self.normalize, self.db, request_get=lambda *a, **k: self.fail("unexpected cache miss"))
+        second, state2 = fetch_cached_json(self.sources, self.today, self.logger, self.normalize, self.db, request_get=lambda *a, **k: self.fail("unexpected cache miss"))
         self.assertEqual((state, state2), ("ok", "ok"))
         self.assertEqual(first, second)
         self.assertEqual(len(calls), 1)
@@ -45,16 +45,16 @@ class ApiCacheTests(unittest.TestCase):
         def get(url, **kwargs):
             calls.append(url)
             return FakeResponse(429, headers={"Retry-After": "600"})
-        result, state = fetch_cached_json(self.sources, self.today, self, self.normalize, self.db, request_get=get)
+        result, state = fetch_cached_json(self.sources, self.today, self.logger, self.normalize, self.db, request_get=get)
         self.assertIsNone(result)
         self.assertEqual(state, "stale")
         self.assertEqual(calls, [self.sources[0][1]])
-        result2, state2 = fetch_cached_json(self.sources, self.today, self, self.normalize, self.db, request_get=lambda *a, **k: self.fail("unexpected cooldown request"))
+        result2, state2 = fetch_cached_json(self.sources, self.today, self.logger, self.normalize, self.db, request_get=lambda *a, **k: self.fail("unexpected cooldown request"))
         self.assertIsNone(result2)
         self.assertEqual(state2, "stale")
 
     def test_forbidden_response_is_not_retried(self):
-        result, state = fetch_cached_json(self.sources, self.today, self, self.normalize, self.db, request_get=lambda *a, **k: FakeResponse(403))
+        result, state = fetch_cached_json(self.sources, self.today, self.logger, self.normalize, self.db, request_get=lambda *a, **k: FakeResponse(403))
         self.assertIsNone(result)
         self.assertEqual(state, "error")
 
