@@ -1,3 +1,4 @@
+import logging
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,6 +23,7 @@ class ApiCacheTests(unittest.TestCase):
         self.sources = [("primary", "https://primary.example/api"), ("mirror", "https://mirror.example/api")]
         self.today = "2026-12-07"
         self.normalize = lambda value: value if value.get("news") else None
+        self.logger = logging.getLogger("api-cache-test")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -32,7 +34,7 @@ class ApiCacheTests(unittest.TestCase):
         def get(url, **kwargs):
             calls.append(url)
             return FakeResponse(200, payload)
-        first, state = fetch_cached_json(self.sources, self.today, self, self.normalize, self.db, request_get=get)
+        first, state = fetch_cached_json(self.sources, self.today, self.logger, self.normalize, self.db, request_get=get)
         second, state2 = fetch_cached_json(self.sources, self.today, self, self.normalize, self.db, request_get=lambda *a, **k: self.fail("unexpected cache miss"))
         self.assertEqual((state, state2), ("ok", "ok"))
         self.assertEqual(first, second)
