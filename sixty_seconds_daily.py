@@ -170,10 +170,10 @@ def fetch_data_from_api():
     today = today_cst()
     payload, state = fetch_cached_json(
         sources=API_SOURCES, today=today, logger=logger, normalize=normalize_api_data,
-        db_path=os.environ.get('60S_API_CACHE_DB'),
-        cache_ttl=int(os.environ.get('60S_API_CACHE_TTL', '300')),
-        min_interval=int(os.environ.get('60S_API_MIN_INTERVAL', '60')),
-        default_cooldown=int(os.environ.get('60S_API_429_COOLDOWN', '600')),
+        db_path=os.environ.get('API_60S_CACHE_DB'),
+        cache_ttl=int(os.environ.get('API_60S_CACHE_TTL', '300')),
+        min_interval=int(os.environ.get('API_60S_MIN_INTERVAL', '60')),
+        default_cooldown=int(os.environ.get('API_60S_429_COOLDOWN', '600')),
     )
     if not payload:
         return None, state
