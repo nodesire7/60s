@@ -450,7 +450,7 @@ jobs:
           ref: ${{ needs.build.outputs.revision }}
           persist-credentials: false
       - name: Purge Cloudflare cache
-        if: needs.deploy.outputs.deployed == 'success' || needs.build.outputs.mode == 'purge'
+        if: needs.deploy.outputs.deployed == 'success' || needs.build.outputs.mode == 'purge' || needs.build.outputs.publishable == 'true'
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ZONE: ${{ secrets.CLOUDFLARE_ZONE_ID }}

@@ -60,7 +60,7 @@ def expected(today=False):
 def check(item):
     p, h = item
     try:
-        req = urllib.request.Request(BASE + p + "?verify=" + h + "&nonce=" + str(time.time_ns()),
+        req = urllib.request.Request(BASE + p,
             headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"})
         with urllib.request.urlopen(req, timeout=10) as r:
             if digest(r.read()) != h:
