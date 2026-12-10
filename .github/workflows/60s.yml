@@ -2,10 +2,6 @@ name: 60s Pipeline
 on:
   push:
     branches: [main]
-  schedule:
-    # UTC: 北京时间 04:00–12:00，每小时一次；21:00 健康检查
-    - cron: '0 20-23,0-4 * * *'
-    - cron: '0 13 * * *'
   workflow_dispatch:
     inputs:
       mode:
