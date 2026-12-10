@@ -3,18 +3,9 @@ on:
   push:
     branches: [main]
   schedule:
-    # 避开 UTC 整点高峰：北京时间 04:17–12:17，每小时检查一次
-    # GitHub cron 使用 UTC；每个时段单独声明，便于在 Actions 记录中核对
-    - cron: '17 20 * * *' # 北京时间 04:17
-    - cron: '17 21 * * *' # 北京时间 05:17
-    - cron: '17 22 * * *' # 北京时间 06:17
-    - cron: '17 23 * * *' # 北京时间 07:17
-    - cron: '17 0 * * *'  # 北京时间 08:17
-    - cron: '17 1 * * *'  # 北京时间 09:17
-    - cron: '17 2 * * *'  # 北京时间 10:17
-    - cron: '17 3 * * *'  # 北京时间 11:17
-    - cron: '17 4 * * *'  # 北京时间 12:17
-    - cron: '17 13 * * *' # 北京时间 21:17 Watchdog
+    # UTC: 北京时间 04:00–12:00，每小时一次；21:00 健康检查
+    - cron: '0 20-23,0-4 * * *'
+    - cron: '0 13 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -57,9 +48,21 @@ jobs:
           SCHEDULE: ${{ github.event.schedule }}
         run: |
           mode="${MODE:-auto}"
-          if [ "$EVENT" = schedule ] && [ "$SCHEDULE" = '0 13 * * *' ]; then mode=watchdog; fi
+          if [ "$EVENT" = schedule ]; then
+            hour=$(TZ=Asia/Shanghai date +%H)
+            hour=$((10#$hour))
+            if [ "$SCHEDULE" = '0 13 * * *' ]; then
+              if [ "$hour" -eq 21 ]; then mode=watchdog; else mode=skip; fi
+            elif [ "$SCHEDULE" = '0 20-23,0-4 * * *' ] && [ "$hour" -ge 4 ] && [ "$hour" -le 12 ]; then
+              mode=auto
+            else
+              mode=skip
+            fi
+            echo "Schedule: $SCHEDULE; Beijing time: $(TZ=Asia/Shanghai date '+%F %T'); mode: $mode"
+          fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
       - name: Check today's data status
+        if: steps.mode.outputs.mode != 'skip'
         id: date_check
         env:
           MODE: ${{ steps.mode.outputs.mode }}
@@ -158,13 +161,13 @@ jobs:
           esac
 
       - name: Setup Python
-        if: steps.date_check.outputs.skip != 'true'
+        if: steps.mode.outputs.mode != 'skip' && steps.date_check.outputs.skip != 'true'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
 
       - name: Install Python dependencies
-        if: steps.date_check.outputs.skip != 'true'
+        if: steps.mode.outputs.mode != 'skip' && steps.date_check.outputs.skip != 'true'
         run: |
           export PIP_CACHE_DIR="$RUNNER_TOOL_CACHE/60s-pip"
           KEY=$( { python -VV; sha256sum requirements.txt; } | sha256sum | cut -d' ' -f1)
@@ -190,11 +193,11 @@ jobs:
           echo "Python cache: $(du -sh "$VENV" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test API cache and rate-limit behavior
-        if: steps.date_check.outputs.skip != 'true'
+        if: steps.mode.outputs.mode != 'skip' && steps.date_check.outputs.skip != 'true'
         run: python -m unittest discover -s tests -v
 
       - name: Setup Chrome
-        if: steps.date_check.outputs.skip != 'true'
+        if: steps.mode.outputs.mode != 'skip' && steps.date_check.outputs.skip != 'true'
         id: chrome
         uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
         with:
@@ -204,7 +207,7 @@ jobs:
           no-sudo: true
 
       - name: Report browser cache and versions
-        if: steps.date_check.outputs.skip != 'true'
+        if: steps.mode.outputs.mode != 'skip' && steps.date_check.outputs.skip != 'true'
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
           CHROMEDRIVER_PATH: ${{ steps.chrome.outputs.chromedriver-path }}
@@ -216,7 +219,7 @@ jobs:
 
       - name: Run 60s pipeline (RSS + TTS + WebP)
         id: build
-        if: steps.date_check.outputs.skip != 'true'
+        if: steps.mode.outputs.mode != 'skip' && steps.date_check.outputs.skip != 'true'
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
           CHROMEDRIVER_PATH: ${{ steps.chrome.outputs.chromedriver-path }}
@@ -249,7 +252,7 @@ jobs:
           head -12 zhihu_daily_news.xml
 
       - name: Verify today's data
-        if: steps.date_check.outputs.skip != 'true' && steps.build.outputs.exit_code == '0'
+        if: steps.mode.outputs.mode != 'skip' && steps.date_check.outputs.skip != 'true' && steps.build.outputs.exit_code == '0'
         run: |
           TODAY=$(TZ='Asia/Shanghai' date +'%Y-%m-%d')
           BUILT=$(cat data-date.txt 2>/dev/null || echo none)
@@ -282,7 +285,7 @@ jobs:
           PY
 
       - name: Commit and push changes
-        if: steps.date_check.outputs.skip != 'true' && steps.build.outputs.exit_code == '0'
+        if: steps.mode.outputs.mode != 'skip' && steps.date_check.outputs.skip != 'true' && steps.build.outputs.exit_code == '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -441,7 +444,7 @@ jobs:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
   verify:
     needs: [build, deploy]
-    if: always() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') && needs.build.outputs.mode != 'maintenance' && (needs.build.outputs.publishable == 'true' || contains(fromJSON('["verify","purge","watchdog"]'), needs.build.outputs.mode)) && github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
+    if: always() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') && needs.build.outputs.mode != 'maintenance' && needs.build.outputs.mode != 'skip' && (needs.build.outputs.publishable == 'true' || contains(fromJSON('["verify","purge","watchdog"]'), needs.build.outputs.mode)) && github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, x64, 60s-docker]
     timeout-minutes: 5
     steps:
