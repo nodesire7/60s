@@ -1,10 +1,10 @@
 {
-  "date": "2026-12-20",
+  "date": "2026-12-21",
   "files": {
-    "60s.mp3": "74fd086b582ad44383b168b9a9b3e35091cacda751e25e9e26908c96500a3fb8",
-    "60s.webp": "1d7db2a40bdf43478cf66296f08656a98973e014718969eb686f298cedbcb886",
-    "60s.html": "25af25b6feb83479ce7f0c474341704abbf0e4b2a680eb1972b13d4610b7003c",
-    "index.html": "25af25b6feb83479ce7f0c474341704abbf0e4b2a680eb1972b13d4610b7003c",
-    "zhihu_daily_news.xml": "e2e6aeacbeea680d7c86bbfdc8c54db1021cd2af656baa97020caf4925414f42"
+    "60s.mp3": "89027b7f3ac89ca6db8395703f9b962b3b394c1d97fad4106de963ee030f8bb5",
+    "60s.webp": "8a1dbccea1988309b00913fcb391f0801e599f79ab71f4da12259080095d50b7",
+    "60s.html": "0d92ef05de5df246fc5876fe5b5f2873c27e50b2b7b1fe7bc51ff4a2cec04431",
+    "index.html": "0d92ef05de5df246fc5876fe5b5f2873c27e50b2b7b1fe7bc51ff4a2cec04431",
+    "zhihu_daily_news.xml": "bdc1f1eb4b62d97a6df7f9dd34f76c4a4a879a18759298aea10e92691e003778"
   }
 }
