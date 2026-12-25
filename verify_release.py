@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +14,51 @@ FILES = {"60s.mp3", "60s.webp", "60s.html", "index.html", "zhihu_daily_news.xml"
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+# Cloudflare AI Search and browser detection add these exact, non-content
+# elements at the edge. Restrict the fallback to the observed signatures;
+# any other changed bytes (including unknown scripts or stale news) fail.
+HTML_FILES = {"index.html", "60s.html"}
+CF_AGENT_META = (
+    b'<meta name="agent:instructions" content="Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown.">'
+    b'<meta name="agent:endpoint" content="https://60s.gbtgame.me/.well-known/search?q={query}">'
+    b'<meta name="agent:method" content="GET">'
+    b'<meta name="agent:documentation" content="https://developers.cloudflare.com/ai-search/how-to/search-for-agents/">'
+)
+CF_BROWSER_SCRIPT = re.compile(
+    re.escape(b"<script>window.__CF$cv$params={r:'")
+    + rb"(?P<ray>[0-9a-f]{16})"
+    + rb"',t:'[A-Za-z0-9+/=]{1,128}',u:'[0-9a-f]{32}',ut:'[A-Za-z0-9_-]{1,1024}',i:60"
+    + re.escape(b"};(function(){if(!document.body)return;var l=window.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=")
+    + rb"(?P=ray)"
+    + re.escape(b"',s=document.createElement('script');s.src=o?new URL(u,o).href:u;document.head.appendChild(s);})();</script>")
+    + rb"(?=</body>)"
+)
+
+
+def normalize_public_html(data):
+    head_start = data.find(b"<head>")
+    head_end = data.find(b"</head>")
+    if 0 <= head_start < head_end and data.count(CF_AGENT_META) == 1:
+        start = data.find(CF_AGENT_META)
+        if head_start < start < head_end:
+            data = data[:start] + data[start + len(CF_AGENT_META):]
+    matches = list(CF_BROWSER_SCRIPT.finditer(data))
+    if len(matches) == 1:
+        match = matches[0]
+        if 0 <= data.find(b"<body") < match.start() and data.find(b"</body>") == match.end():
+            data = data[:match.start()] + data[match.end():]
+    return data
+
+
+def matches_public_digest(path, data, expected_hash):
+    if digest(data) == expected_hash:
+        return True
+    if path in HTML_FILES:
+        return digest(normalize_public_html(data)) == expected_hash
+    return False
+
 
 def expected(today=False):
     m = json.loads(Path("build-manifest.json").read_text())
@@ -63,7 +109,7 @@ def check(item):
         req = urllib.request.Request(BASE + p,
             headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"})
         with urllib.request.urlopen(req, timeout=10) as r:
-            if digest(r.read()) != h:
+            if not matches_public_digest(p, r.read(), h):
                 raise ValueError("SHA256 mismatch")
         return p, None
     except Exception as e:
