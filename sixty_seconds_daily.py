@@ -30,6 +30,7 @@ import shutil
 import socket
 import requests
 import json
+from html import escape
 import re
 from datetime import datetime
 from pathlib import Path
@@ -55,12 +56,11 @@ DATA_DATE_FILE = os.path.join(BASE_DIR, "data-date.txt")  # 记录已生成数�
 
 CN_TZ = pytz.timezone('Asia/Shanghai')
 
-# 新闻数据源：优先使用 vikiboss/60s 官方 API，失败时依次回退
-# 上游项目: https://github.com/vikiboss/60s
-API_SOURCES = [
-    ("60s 官方 API", "https://60s.viki.moe/v2/60s"),
-    ("60s 备用 API", "https://60s-api.viki.moe/v2/60s"),
-    ("60s 镜像", "https://60s.afei7.com/v2/60s"),
+# 使用同一上游明确公开的按日期静态发布接口，而非限额严格的动态调试 API。
+# 备用 CDN 仅用于网络/5xx 故障；404、过期数据、403、429 均不轮询镜像。
+STATIC_SOURCES = [
+    ("60s 官方静态数据", "https://60s-static.viki.moe/60s/{date}.json"),
+    ("60s 官方文档 CDN", "https://cdn.jsdelivr.net/gh/vikiboss/60s-static-host@main/static/60s/{date}.json"),
 ]
 SOURCE_HOME = "https://github.com/vikiboss/60s"
 
@@ -169,7 +169,8 @@ def fetch_data_from_api():
 
     today = today_cst()
     payload, state = fetch_cached_json(
-        sources=API_SOURCES, today=today, logger=logger, normalize=normalize_api_data,
+        sources=[(name, url.format(date=today)) for name, url in STATIC_SOURCES],
+        today=today, logger=logger, normalize=normalize_api_data, static_json=True,
         db_path=os.environ.get('API_60S_CACHE_DB'),
         cache_ttl=int(os.environ.get('API_60S_CACHE_TTL', '300')),
         min_interval=int(os.environ.get('API_60S_MIN_INTERVAL', '60')),
@@ -351,7 +352,7 @@ def generate_static_html(api_data):
     for num, text in news_items:
         news_html_parts.append(f'''            <div class="news-item">
                 <div class="news-number-box"><div class="news-number">{num}</div></div>
-                <div class="news-content">{text}</div>
+                <div class="news-content">{escape(text)}</div>
             </div>''')
 
     news_html = "\n".join(news_html_parts) if news_html_parts else '<div class="loading">暂无新闻数据</div>'
@@ -749,12 +750,12 @@ def generate_static_html(api_data):
                 </div>
                 <div class="gregorian-section">
                     <div class="gregorian-date">{gregorian_date}</div>
-                    <div class="lunar-date">{lunar_info}</div>
+                    <div class="lunar-date">{escape(lunar_info)}</div>
                 </div>
             </div>
         </div>
 
-        <div class="hitokoto" id="hitokoto">{hitokoto}</div>
+        <div class="hitokoto" id="hitokoto">{escape(hitokoto)}</div>
 
         <div class="news-container" id="newsContainer">
 {news_html}
@@ -921,32 +922,10 @@ def scrape_zhihu_and_generate_rss():
 
         return 'ok'
 
-    logger.info(f"API 数据不可用（{state}），尝试从知乎爬取数据...")
-    success, output = run_command(f"python {SCRAPER_PATH} -r", cwd=BASE_DIR)
-    if not success:
-        logger.warning("爬取知乎失败，仍没有今天的数据")
-        return 'no_data'
-
-    xml_path = os.path.join(BASE_DIR, "zhihu_daily_news.xml")
-    if not os.path.exists(xml_path):
-        logger.warning(f"未找到生成的XML文件: {xml_path}")
-        return 'no_data'
-
-    # 关键校验：绝不能把仓库里的旧 XML 当成今天的结果继续生成
-    xml_date = read_xml_data_date(xml_path)
-    if xml_date != today_cst():
-        logger.warning(f"爬虫结果日期为 {xml_date}，不是今天 {today_cst()}，拒绝复用旧数据")
-        return 'no_data'
-
-    xml_data = load_content_from_xml(xml_path)
-    if not xml_data:
-        logger.error("无法读取爬虫生成的 RSS 内容")
-        return 'error'
-    if not generate_static_html(xml_data):
-        logger.error("静态HTML生成失败")
-        return 'error'
-
-    return 'ok'
+    # Never mix a different scraper or an old RSS into the same daily edition.
+    # Retry the documented same-source publication on the next scheduled poll.
+    logger.warning(f"当日静态新闻不可用（{state}），保留已发布版本，等待下一轮")
+    return 'no_data'
 
 
 def generate_tts():

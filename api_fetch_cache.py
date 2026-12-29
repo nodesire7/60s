@@ -1,6 +1,7 @@
 """Persistent SQLite cache and shared rate-limit guard for the public 60s API."""
 import json
 import os
+import re
 import sqlite3
 import tempfile
 import time
@@ -55,15 +56,41 @@ def _retry_after(response, default_seconds):
             return default_seconds
 
 
+def _static_envelope(record):
+    """Accept the upstream documented dated JSON, not arbitrary API bodies."""
+    if not isinstance(record, dict):
+        return None
+    try:
+        date = record["date"]
+        if not isinstance(date, str) or datetime.strptime(date, "%Y-%m-%d").date().isoformat() != date:
+            return None
+    except (KeyError, TypeError, ValueError):
+        return None
+    news = record.get("news")
+    if not isinstance(news, list) or len(news) != 15 or any(not isinstance(item, str) for item in news):
+        return None
+    news = [re.sub(r"^\s*\d+[、.．]\s*", "", item).strip() for item in news]
+    if any(not item for item in news) or len(set(news)) != 15:
+        return None
+    tip = record.get("tip")
+    if not isinstance(tip, str) or not tip.strip():
+        return None
+    return {"code": 200, "data": {"date": date, "news": news, "tip": tip.strip()}}
+
+
 def fetch_cached_json(
     sources, today, logger, normalize, db_path=None, cache_ttl=300,
     min_interval=60, default_cooldown=600, request_get=requests.get,
+    static_json=False,
 ):
     """Cache today's response; a 429 blocks all mirrors in this shared upstream family."""
     path = _db_path(db_path)
-    cache_key = "daily-news:" + today
-    cooldown_key = "vikiboss-60s:blocked-until"
-    request_key = "vikiboss-60s:last-request"
+    # The documented static origin/CDN family is a distinct production
+    # service, not a runtime fallback to evade the dynamic API's limit.
+    family = "vikiboss-60s-static" if static_json else "vikiboss-60s"
+    cache_key = ("daily-static:" if static_json else "daily-news:") + today
+    cooldown_key = family + ":blocked-until"
+    request_key = family + ":last-request"
     now = time.time()
 
     with _connect(path) as db:
@@ -71,10 +98,17 @@ def fetch_cached_json(
             "SELECT fetched_at,payload FROM response_cache WHERE cache_key=?", (cache_key,)
         ).fetchone()
         if row and now - float(row[0]) <= cache_ttl:
-            payload = json.loads(row[1])
-            if isinstance(payload, dict) and payload.get("code") == 200:
-                logger.info("60s API cache HIT; upstream request skipped")
-                return payload, "ok"
+            try:
+                payload = json.loads(row[1])
+                data = payload.get("data") if isinstance(payload, dict) else None
+                if (isinstance(payload, dict) and payload.get("code") == 200
+                        and isinstance(data, dict) and data.get("date") == today
+                        and (not static_json or _static_envelope(data) is not None)
+                        and normalize(data)):
+                    logger.info("60s API cache HIT; upstream request skipped")
+                    return payload, "ok"
+            except (TypeError, ValueError):
+                logger.warning("Invalid cached response; never reuse it")
 
         blocked_until = _get(db, cooldown_key)
         if blocked_until > now:
@@ -122,6 +156,10 @@ def fetch_cached_json(
             logger.warning(f"{name} HTTP 429; honor Retry-After/cooldown {cooldown}s; do not fan out to mirrors")
             return None, "stale"
 
+        if static_json and response.status_code == 404:
+            logger.info(f"{name} daily file not yet published; wait for next scheduled poll")
+            return None, "stale"
+
         if response.status_code >= 500:
             logger.warning(f"{name} HTTP {response.status_code}; try next configured source")
             continue
@@ -135,6 +173,8 @@ def fetch_cached_json(
             logger.warning(f"{name} invalid JSON: {exc}")
             return None, "error"
 
+        if static_json:
+            payload = _static_envelope(payload)
         if not isinstance(payload, dict) or payload.get("code") != 200:
             logger.warning(f"{name} returned unexpected API envelope")
             return None, "error"

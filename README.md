@@ -66,11 +66,11 @@ flowchart TD
 
 | 时间 | 行为 |
 |---|---|
-| 06:00–12:40，每20分钟 | 自动检查当日数据，必要时构建及发布 |
+| 04:00–12:00，每小时 | 自动检查当日数据，必要时构建及发布 |
 | 21:00 | Watchdog：缓存维护、当日日期与线上完整性检查 |
 | main 分支 push | 自动检查并按需发布 |
 
-GitHub cron 为 UTC，实际触发可能延迟。上游未发布时等待后续轮询；生成失败则任务失败。Watchdog 会拒绝过期数据。
+服务器 cron 以北京时间触发自托管 Runner，GitHub Actions 负责工作流调度。上游未发布时等待后续轮询；生成失败则任务失败。Watchdog 会拒绝过期数据。
 
 ### 手动运行
 
@@ -88,11 +88,12 @@ GitHub cron 为 UTC，实际触发可能延迟。上游未发布时等待后续�
 
 ## 数据源
 
-上游：[vikiboss/60s](https://github.com/vikiboss/60s)。按顺序尝试：
+上游：[vikiboss/60s](https://github.com/vikiboss/60s) 及其[官方静态数据服务](https://github.com/vikiboss/60s-static-host)。生产采集按北京时间日期请求 JSON：
 
-1. https://60s.viki.moe/v2/60s
-2. https://60s-api.viki.moe/v2/60s
-3. https://60s.afei7.com/v2/60s
+1. `https://60s-static.viki.moe/60s/YYYY-MM-DD.json`
+2. `https://cdn.jsdelivr.net/gh/vikiboss/60s-static-host@main/static/60s/YYYY-MM-DD.json`（仅网络或 5xx 故障回退）
+
+两者属于同一公开数据服务；共享限频、429 冷却，403、404、过期或不完整数据均不扇出请求。不再依赖限额严格的动态调试 API 或自动知乎爬虫。严格校验当日日期、15 条不重复新闻及微语，不通过则保留上一版。12:00 后仍无今日有效数据时任务明确失败，21:00 watchdog 仍按原计划运行。首次成功部署即清理对应缓存并验收七项产物，已有正确版本不重复部署。
 
 项目不自行声称采编或核实新闻。主程序退出码：0 成功，3 当日数据尚未取得、等待轮询，1 失败。
 

@@ -235,6 +235,11 @@ jobs:
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
 
           if [ "$code" -eq 3 ]; then
+            hour=$(TZ=Asia/Shanghai date +%H)
+            if [ "$((10#$hour))" -ge 12 ]; then
+              echo "::error::晨间截止后仍缺少今日完整数据；保留最近有效发布，不提交、不部署"
+              exit 3
+            fi
             echo "::notice::还没有拿到今天的数据，等待下一次轮询"
             exit 0
           fi
@@ -440,7 +445,7 @@ jobs:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
   verify:
     needs: [build, deploy]
-    if: always() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') && needs.build.outputs.mode != 'maintenance' && needs.build.outputs.mode != 'skip' && (needs.build.outputs.publishable == 'true' || contains(fromJSON('["verify","purge","watchdog"]'), needs.build.outputs.mode)) && github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
+    if: always() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') && needs.build.outputs.mode != 'maintenance' && needs.build.outputs.mode != 'skip' && (needs.build.outputs.publishable == 'true' || (needs.deploy.result == 'success' && needs.build.outputs.build_exit_code == '0') || contains(fromJSON('["verify","purge","watchdog"]'), needs.build.outputs.mode)) && github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, x64, 60s-docker]
     timeout-minutes: 5
     steps:

@@ -65,11 +65,11 @@ All three jobs share one concurrency group. The build commit SHA is passed downs
 
 | Time | Operation |
 |---|---|
-| 06:00–12:40, every 20 minutes | Check today's data; build and publish if needed |
+| 04:00–12:00, hourly | Check today's data; build and publish if needed |
 | 21:00 | Watchdog: maintenance, date and public integrity checks |
 | Push to main | Check and publish as needed |
 
-GitHub cron uses UTC and may run late. Missing daily upstream data waits for the next poll; generation errors fail the job. Watchdog rejects stale data.
+Server cron uses Beijing time to dispatch GitHub Actions on the self-hosted runner. Missing daily upstream data waits for the next poll; generation errors fail the job. Watchdog rejects stale data.
 
 ### Manual modes
 
@@ -87,11 +87,12 @@ Open [60s Pipeline](https://github.com/nodesire7/60s/actions/workflows/60s.yml),
 
 ## Data sources
 
-Upstream: [vikiboss/60s](https://github.com/vikiboss/60s). Endpoints are tried in order:
+Upstream: [vikiboss/60s](https://github.com/vikiboss/60s) and its [documented static news service](https://github.com/vikiboss/60s-static-host). Production requests the Beijing-date JSON:
 
-1. https://60s.viki.moe/v2/60s
-2. https://60s-api.viki.moe/v2/60s
-3. https://60s.afei7.com/v2/60s
+1. `https://60s-static.viki.moe/60s/YYYY-MM-DD.json`
+2. `https://cdn.jsdelivr.net/gh/vikiboss/60s-static-host@main/static/60s/YYYY-MM-DD.json` (transport/5xx failover only)
+
+The static origin and CDN share request limits and 429 cooldown. No mirror fan-out on 403, 404, stale or incomplete data. Production no longer depends on the limited dynamic test API or the automatic Zhihu scraper. Validate today's date, 15 nonduplicate headlines and daily tip before generating; preserve the last valid publication otherwise. A missing edition after noon fails visibly; the existing 21:00 watchdog remains. Verify the first successful deployment immediately.
 
 Exit codes: 0 success, 3 today's data unavailable (retry later), 1 failure.
 
