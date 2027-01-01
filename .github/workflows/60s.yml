@@ -390,6 +390,7 @@ jobs:
     outputs:
       revision: ${{ steps.revision.outputs.sha }}
       deployed: ${{ steps.deploy.outcome }}
+      media_pending: ${{ steps.freshness.outputs.media_pending }}
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -403,10 +404,17 @@ jobs:
       - id: freshness
         name: Check whether public files already match
         run: |
-          if python3 verify_release.py --attempts 1; then
+          # Current metadata/text plus stale media is a verification/recovery
+          # problem, not evidence that the entire site needs redeployment.
+          rc=0
+          python3 verify_release.py --attempts 1 --classify || rc=$?
+          if [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$rc" -eq 2 ]; then
+            echo "media_pending=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Validate and package static site
         if: steps.freshness.outputs.current != 'true' || needs.build.outputs.mode == 'deploy'
@@ -447,12 +455,15 @@ jobs:
     needs: [build, deploy]
     if: always() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') && needs.build.outputs.mode != 'maintenance' && needs.build.outputs.mode != 'skip' && (needs.build.outputs.publishable == 'true' || (needs.deploy.result == 'success' && needs.build.outputs.build_exit_code == '0') || contains(fromJSON('["verify","purge","watchdog"]'), needs.build.outputs.mode)) && github.repository == 'nodesire7/60s' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, x64, 60s-docker]
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ needs.build.outputs.revision }}
           persist-credentials: false
+      - name: Wait for published media before first purge
+        if: needs.deploy.outputs.deployed == 'success'
+        run: python3 verify_release.py --probe-media --attempts 7
       - name: Purge Cloudflare cache
         if: needs.deploy.outputs.deployed == 'success' || needs.build.outputs.mode == 'purge'
         env:
@@ -465,12 +476,53 @@ jobs:
           fi
           set -o pipefail
           curl --fail-with-body -sS --max-time 20 -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/purge_cache" -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data '{"files":["https://60s.gbtgame.me/","https://60s.gbtgame.me/index.html","https://60s.gbtgame.me/60s.html","https://60s.gbtgame.me/60s.mp3","https://60s.gbtgame.me/60s.webp","https://60s.gbtgame.me/zhihu_daily_news.xml","https://60s.gbtgame.me/build-manifest.json","https://60s.gbtgame.me/data-date.txt"]}' | python3 -c 'import json,sys; assert json.load(sys.stdin)["success"]'
+      - name: Recover only confirmed stale media
+        if: needs.deploy.outputs.media_pending == 'true' && needs.deploy.outputs.deployed != 'success' && needs.build.outputs.mode != 'purge'
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ZONE: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: |
+          set -euo pipefail
+          payload="$RUNNER_TEMP/60s-media-purge.json"
+          rc=0
+          python3 verify_release.py --attempts 1 --classify --media-purge-list "$payload" || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "Canonical media recovered; no purge necessary."
+            exit 0
+          fi
+          if [ "$rc" -ne 2 ]; then
+            echo "::error::Non-media verification failed; not purging."
+            exit 1
+          fi
+          # Only purge the exact mismatched media when fresh cache keys give
+          # the expected bytes. If propagation is incomplete, fail visibly.
+          python3 verify_release.py --probe-media --attempts 7
+          # Recheck canonical URLs; they may already be current.
+          rc=0
+          python3 verify_release.py --attempts 1 --classify --media-purge-list "$payload" || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "Canonical media recovered; no purge necessary."
+            exit 0
+          fi
+          if [ "$rc" -ne 2 ] || [ ! -s "$payload" ]; then
+            echo "::error::No confirmed media-only mismatch; not purging."
+            exit 1
+          fi
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ZONE" ]; then
+            echo "::error::Cloudflare secrets not configured"
+            exit 1
+          fi
+          curl --fail-with-body -sS --max-time 20 -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/purge_cache" -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data-binary "@$payload" | python3 -c 'import json,sys; assert json.load(sys.stdin)["success"]'
       - name: Verify every public artifact
         run: |
+          attempts=3
+          if [ "${{ needs.deploy.outputs.deployed }}" = success ] || [ "${{ needs.deploy.outputs.media_pending }}" = true ]; then
+            attempts=7
+          fi
           if [ "${{ needs.build.outputs.mode }}" = watchdog ]; then
             echo "### Daily health check (Beijing date)" >> "$GITHUB_STEP_SUMMARY"
-            python3 verify_release.py --today --attempts 3
+            python3 verify_release.py --today --attempts "$attempts"
           else
-            python3 verify_release.py --attempts 3
+            python3 verify_release.py --attempts "$attempts"
           fi
           echo "All seven public artifacts passed SHA256 verification." >> "$GITHUB_STEP_SUMMARY"

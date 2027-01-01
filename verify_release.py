@@ -5,12 +5,18 @@ import json
 import re
 import time
 import urllib.request
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
 BASE = "https://60s.gbtgame.me/"
 FILES = {"60s.mp3", "60s.webp", "60s.html", "index.html", "zhihu_daily_news.xml"}
+MEDIA = {"60s.mp3", "60s.webp"}
+CACHE_HEADERS = ("CF-Cache-Status", "Cache-Status", "Age", "ETag", "Last-Modified",
+                 "Content-Encoding", "Cache-Control", "CF-Ray", "X-Cache", "Via")
+# Maximum 7 attempts; the existing first 3 attempts still wait 5 and 10 seconds.
+RETRY_DELAYS = (5, 10, 20, 40, 60, 60)
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -103,37 +109,80 @@ def expected(today=False):
         files[p] = digest(Path(p).read_bytes())
     return files
 
-def check(item):
+def check(item, probe=False):
     p, h = item
     try:
-        req = urllib.request.Request(BASE + p,
+        # Only the readiness probe uses a unique cache key. The final public
+        # check always fetches the real canonical URL, including its cache.
+        url = BASE + p
+        if probe:
+            url += "?gbt_verify=" + h[:16] + "-" + uuid.uuid4().hex
+        req = urllib.request.Request(url,
             headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"})
         with urllib.request.urlopen(req, timeout=10) as r:
-            if not matches_public_digest(p, r.read(), h):
-                raise ValueError("SHA256 mismatch")
+            data = r.read()
+            if r.status != 200 or not matches_public_digest(p, data, h):
+                details = {
+                    "expected": h, "actual": digest(data), "bytes": len(data),
+                    "status": r.status,
+                    "cache": {k: r.headers.get(k) for k in CACHE_HEADERS
+                              if r.headers.get(k) is not None},
+                }
+                return p, "SHA256/HTTP mismatch " + json.dumps(details, ensure_ascii=True)
         return p, None
     except Exception as e:
         return p, str(e)
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--today", action="store_true")
-    parser.add_argument("--attempts", type=int, choices=(1, 2, 3), default=3)
-    args = parser.parse_args()
-    files = expected(args.today)
-    for attempt in range(args.attempts):
+
+def verify(files, attempts=3, probe=False):
+    """Recheck all selected files together; never pool successes across rounds."""
+    prefix = "PROBE " if probe else ""
+    for attempt in range(attempts):
         with ThreadPoolExecutor(max_workers=4) as pool:
-            results = list(pool.map(check, files.items()))
+            results = list(pool.map(lambda item: check(item, probe), files.items()))
         failed = []
         for p, error in results:
-            print("FAIL" if error else "PASS", p, error or "", flush=True)
+            print(prefix + ("FAIL" if error else "PASS"), p, error or "", flush=True)
             if error:
                 failed.append(p)
         if not failed:
-            return 0
-        if attempt + 1 < args.attempts:
-            time.sleep(5 * (attempt + 1))
+            return []
+        if attempt + 1 < attempts:
+            delay = RETRY_DELAYS[attempt]
+            print(f"{prefix}retry in {delay}s ({attempt + 2}/{attempts})", flush=True)
+            time.sleep(delay)
+    return failed
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--today", action="store_true")
+    parser.add_argument("--attempts", type=int, choices=range(1, 8), default=3)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--probe-media", action="store_true",
+                      help="Check current media bytes via fresh cache keys before purge; not public acceptance")
+    mode.add_argument("--classify", action="store_true",
+                      help="Exit 2 only if all non-media files match but media fail; not public acceptance")
+    parser.add_argument("--media-purge-list", type=Path,
+                        help="With --classify, write only the failed media URLs as a Cloudflare purge payload")
+    args = parser.parse_args(argv)
+    if args.media_purge_list and not args.classify:
+        parser.error("--media-purge-list requires --classify")
+    if args.media_purge_list:
+        args.media_purge_list.unlink(missing_ok=True)
+    files = expected(args.today)
+    if args.probe_media:
+        files = {p: h for p, h in files.items() if p in MEDIA}
+    failed = verify(files, args.attempts, args.probe_media)
+    if not failed:
+        return 0
+    if args.classify and set(failed) <= MEDIA:
+        if args.media_purge_list:
+            args.media_purge_list.write_text(json.dumps({"files": [BASE + p for p in sorted(failed)]}))
+        print("MEDIA_PENDING: public release metadata and non-media match; strict media verification still failed", flush=True)
+        return 2
     return 1
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

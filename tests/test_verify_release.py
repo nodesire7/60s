@@ -58,5 +58,89 @@ class PublicVerifierTests(unittest.TestCase):
             self.assertTrue(self.check(HTML, path))
 
 
+class MediaPropagationTests(unittest.TestCase):
+    def test_mismatch_diagnostics_only_allowlisted_headers(self):
+        import verify_release as v
+        from unittest.mock import patch, MagicMock
+        resp = MagicMock()
+        resp.status = 200
+        resp.read.return_value = b"old"
+        resp.headers = {"CF-Cache-Status":"HIT", "Age":"60", "ETag":"old-etag",
+                        "Set-Cookie":"secret", "Authorization":"secret"}
+        cm = MagicMock()
+        cm.__enter__.return_value = resp
+        with patch.object(v.urllib.request,"urlopen",return_value=cm) as op:
+            path, err = v.check(("60s.mp3", v.digest(b"new")))
+        self.assertEqual(path,"60s.mp3")
+        self.assertIn(v.digest(b"old"),err)
+        self.assertIn(v.digest(b"new"),err)
+        self.assertIn('"bytes": 3',err)
+        self.assertIn('"Age": "60"',err)
+        self.assertNotIn("secret",err)
+        self.assertEqual(op.call_args.args[0].full_url,v.BASE+"60s.mp3")
+
+    def test_probe_uses_unique_keys_and_never_changes_canonical(self):
+        import verify_release as v
+        from unittest.mock import patch,MagicMock
+        response=MagicMock()
+        response.status=200
+        response.read.return_value=b"new"
+        response.headers={}
+        cm=MagicMock();cm.__enter__.return_value=response
+        item=("60s.webp",v.digest(b"new"))
+        with patch.object(v.urllib.request,"urlopen",return_value=cm) as op:
+            self.assertEqual(v.check(item,True),("60s.webp",None))
+            self.assertEqual(v.check(item,True),("60s.webp",None))
+            self.assertEqual(v.check(item),("60s.webp",None))
+        urls=[x.args[0].full_url for x in op.call_args_list]
+        self.assertTrue(urls[0].startswith(v.BASE+"60s.webp?gbt_verify="))
+        self.assertNotEqual(urls[0],urls[1])
+        self.assertEqual(urls[2],v.BASE+"60s.webp")
+
+    def test_classification_never_counts_pending_as_strict_pass(self):
+        import verify_release as v
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        import json
+        files={p:"hash" for p in v.FILES|{"build-manifest.json","data-date.txt"}}
+        with TemporaryDirectory() as d:
+            p=Path(d)/"purge.json"
+            with patch.object(v,"expected",return_value=files),patch.object(v,"verify",return_value=["60s.webp"]):
+                self.assertEqual(v.main(["--attempts","1"]),1)
+                self.assertEqual(v.main(["--classify","--media-purge-list",str(p)]),2)
+                self.assertEqual(json.loads(p.read_text()),{"files":[v.BASE+"60s.webp"]})
+            with patch.object(v,"expected",return_value=files),patch.object(v,"verify",return_value=["60s.mp3","data-date.txt"]):
+                self.assertEqual(v.main(["--classify","--media-purge-list",str(p)]),1)
+                self.assertFalse(p.exists())
+            with patch.object(v,"expected",return_value=files),patch.object(v,"verify",return_value=[]):
+                self.assertEqual(v.main(["--classify","--media-purge-list",str(p)]),0)
+                self.assertFalse(p.exists())
+
+    def test_probe_selects_only_media(self):
+        import verify_release as v
+        from unittest.mock import patch
+        files={p:"hash" for p in v.FILES|{"build-manifest.json","data-date.txt"}}
+        with patch.object(v,"expected",return_value=files),patch.object(v,"verify",return_value=[]) as test:
+            self.assertEqual(v.main(["--probe-media","--attempts","7"]),0)
+            self.assertEqual(set(test.call_args.args[0]),v.MEDIA)
+            self.assertTrue(test.call_args.args[2])
+
+    def test_retries_recheck_entire_set_and_fail_closed(self):
+        import verify_release as v
+        from unittest.mock import patch
+        files={"60s.mp3":"a","data-date.txt":"b"}
+        count={"60s.mp3":0,"data-date.txt":0}
+        def check(item,probe):
+            count[item[0]]+=1
+            return item[0],("mismatch" if item[0]=="60s.mp3" and count[item[0]]<4 else None)
+        with patch.object(v,"check",side_effect=check),patch.object(v.time,"sleep") as sleep:
+            self.assertEqual(v.verify(files,7),[])
+            self.assertEqual(count,{"60s.mp3":4,"data-date.txt":4})
+            self.assertEqual([x.args[0] for x in sleep.call_args_list],[5,10,20])
+        with patch.object(v,"check",side_effect=lambda item,probe:(item[0],"mismatch")),patch.object(v.time,"sleep"):
+            self.assertEqual(set(v.verify(files,7)),set(files))
+
+
 if __name__ == "__main__":
     unittest.main()

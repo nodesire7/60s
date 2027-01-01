@@ -136,6 +136,8 @@ python verify_release.py --today --attempts 3
 
 验收脚本需要工作流生成的有效 build-manifest.json；单独运行生成工具后，不能假定旧清单仍有效。
 
+发布后先以独立缓存键确认新 MP3/WebP 已可读取，再执行原有定向清缓存，最后始终严格校验七个真实公开 URL。只有媒体失败而其余产物完全匹配时，后续自动轮次不重新构建或部署；确认新媒体已能读取且真实 URL 仍不匹配后才定向清理失败媒体。失配日志包含预期/实际 SHA256、字节数、HTTP 状态和缓存响应头；所有重试都有上限，仍不能恢复则保持失败。
+
 ## 自建 Runner 与部署
 
 生产任务使用 Ubuntu 上的 Linux x64 Docker Self-hosted Runner，必须具有全部标签：`self-hosted`、`linux`、`x64`、`60s-docker`。

@@ -135,6 +135,8 @@ python verify_release.py --today --attempts 3
 
 Verification requires a valid workflow-generated manifest. Running individual generators may invalidate an existing manifest.
 
+After deployment, the workflow checks that new MP3/WebP bytes are available through fresh cache keys before the existing targeted purge. Final acceptance always verifies all seven canonical public URLs. If only media fail while the other files match, subsequent automatic runs do not rebuild or redeploy; only the failed media URLs are purged after a fresh read proves the right bytes are available and canonical reads remain incorrect. Mismatch logs include expected/observed SHA256, byte count, status, and allowlisted cache headers. Retries are bounded and unresolved mismatches still fail.
+
 ## Self-hosted runner and deployment
 
 Production uses an Ubuntu Linux x64 Docker runner with all labels: self-hosted, linux, x64, 60s-docker.
